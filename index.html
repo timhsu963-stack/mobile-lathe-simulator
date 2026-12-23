@@ -1,0 +1,3077 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>掌上車床模擬器 | Mobile Lathe Simulator</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+
+    :root {
+      --bg-dark: #0f131a;
+      --panel-bg: #181e29;
+      --panel-border: #2a3345;
+      --dro-bg: #090c10;
+      --accent-amber: #f59e0b;
+      --accent-cyan: #06b6d4;
+      --accent-emerald: #10b981;
+      --accent-rose: #f43f5e;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-dark);
+      color: #e2e8f0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif;
+      overscroll-behavior: none;
+      touch-action: manipulation;
+    }
+
+    .font-mono-dro {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dro-screen {
+      background: linear-gradient(180deg, #070a0e 0%, #0d1219 100%);
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .handwheel-outer {
+      background: radial-gradient(circle at 35% 30%, #374151 0%, #1f2937 55%, #111827 100%);
+      box-shadow:
+        0 8px 20px rgba(0, 0, 0, 0.55),
+        inset 0 2px 3px rgba(255, 255, 255, 0.14),
+        inset 0 -3px 6px rgba(0, 0, 0, 0.7);
+      touch-action: none;
+    }
+
+    .handwheel-knob {
+      background: radial-gradient(circle at 35% 30%, #94a3b8 0%, #475569 65%, #1e293b 100%);
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.7), inset 0 1px 2px rgba(255, 255, 255, 0.35);
+    }
+
+    .machined-btn {
+      transition: transform 0.08s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .machined-btn:active {
+      transform: scale(0.96);
+    }
+
+    canvas {
+      display: block;
+      touch-action: none;
+    }
+
+    /* Subtle scrollbar for modals */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #0f131a;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+
+    @keyframes guidePulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.85), 0 0 14px rgba(34, 211, 238, 0.55); }
+      50% { box-shadow: 0 0 0 6px rgba(34, 211, 238, 0), 0 0 20px rgba(34, 211, 238, 0.8); }
+    }
+    .guide-highlight {
+      animation: guidePulse 1.3s infinite;
+      outline: 2px solid #22d3ee !important;
+      outline-offset: 2px;
+    }
+  </style>
+</head>
+<body class="min-h-[100dvh] flex flex-col items-center justify-start bg-[#0f131a] text-slate-100 overflow-x-hidden">
+
+  <!-- Main App Shell (Mobile-First, Centered on Desktop) -->
+  <div class="w-full max-w-3xl min-h-[100dvh] flex flex-col bg-[#121721] sm:border-x sm:border-slate-800/80 shadow-2xl">
+
+    <!-- Top Header Bar -->
+    <header class="flex items-center justify-between gap-2 px-3 py-2 bg-[#171d29] border-b border-slate-800 shrink-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/40 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <circle cx="12" cy="12" r="3"/>
+            <line x1="12" y1="3" x2="12" y2="9"/>
+            <line x1="4.2" y1="16.5" x2="9.4" y2="13.5"/>
+            <line x1="19.8" y1="16.5" x2="14.6" y2="13.5"/>
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-slate-100 leading-tight truncate">掌上車床模擬器</h1>
+          <p id="header-subtitle" class="text-[11px] text-slate-400 leading-tight truncate">自由車削模式 · S45C 中碳鋼</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-blueprint" type="button" class="machined-btn px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs font-semibold flex items-center gap-1">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+          <span>圖面題庫</span>
+        </button>
+        <button id="btn-settings" data-pro-only type="button" class="machined-btn p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300" title="毛胚與材質設定" aria-label="毛胚與材質設定">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+        <button id="btn-haptic" type="button" class="machined-btn p-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300" title="手機震動回饋開關" aria-label="手機震動回饋開關">
+          <svg id="icon-haptic-on" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="4" width="10" height="16" rx="2"/><path d="M3 8v8"/><path d="M21 8v8"/></svg>
+          <svg id="icon-haptic-off" class="w-4 h-4 hidden text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="4" width="10" height="16" rx="2"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
+        </button>
+        <button id="btn-sound" type="button" class="machined-btn p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300" title="音效開關" aria-label="音效開關">
+          <svg id="icon-sound-on" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <svg id="icon-sound-off" class="w-4 h-4 hidden text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </button>
+        <button id="btn-help" data-pro-only type="button" class="machined-btn p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300" title="操作指南" aria-label="操作指南">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Lathe Viewport Canvas -->
+    <section class="relative w-full h-[41dvh] min-h-[272px] max-h-[390px] bg-[#0b0e14] border-b border-slate-800 overflow-hidden shrink-0">
+      <canvas id="lathe-canvas" class="w-full h-full"></canvas>
+
+      <!-- Floating Top-Left Status Pills -->
+      <div class="absolute top-2 left-2 flex flex-wrap items-center gap-1.5 pointer-events-none">
+        <span id="badge-spindle" class="px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wide bg-slate-800/90 text-slate-400 border border-slate-700/80">
+          主軸停止
+        </span>
+        <span id="badge-speed" data-pro-only class="px-2 py-0.5 rounded-md text-[11px] font-mono-dro bg-slate-900/85 text-amber-300/90 border border-slate-700/70">
+          V = 0.0 m/min
+        </span>
+        <span id="badge-ra" data-tut-step="5" class="px-2 py-0.5 rounded-md text-[11px] font-mono-dro bg-slate-900/85 text-cyan-300/90 border border-slate-700/70">
+          Ra -- μm
+        </span>
+        <span id="badge-load" data-tut-step="2" class="px-2 py-0.5 rounded-md text-[11px] font-mono-dro bg-slate-900/85 text-slate-300 border border-slate-700/70 flex items-center gap-1.5">
+          <span id="load-text">阻力 0%</span>
+          <span class="w-10 h-1.5 rounded-full bg-slate-800 overflow-hidden inline-block">
+            <span id="load-bar" class="block h-full w-0 bg-emerald-400 transition-all duration-75"></span>
+          </span>
+        </span>
+        <span id="badge-measure" class="hidden px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/50">
+          卡尺量測模式（點擊或拖曳工件）
+        </span>
+      </div>
+
+      <!-- Floating Top-Right Loupe & Blueprint Buttons -->
+      <div class="absolute top-2 right-2 flex items-center gap-1.5">
+        <button id="btn-toggle-loupe" data-pro-only type="button" class="machined-btn px-2 py-1 rounded-md text-[11px] font-semibold bg-sky-950/85 text-sky-300 border border-sky-500/40 backdrop-blur-sm">
+          微距鏡: 開
+        </button>
+        <button id="btn-toggle-ghost" data-pro-only type="button" class="hidden machined-btn px-2 py-1 rounded-md text-[11px] font-semibold bg-cyan-950/85 text-cyan-300 border border-cyan-500/40 backdrop-blur-sm">
+          目標輪廓: 開
+        </button>
+        <button id="btn-inspect" type="button" class="hidden machined-btn px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg">
+          檢驗評分
+        </button>
+      </div>
+
+      <!-- Floating Alert / Toast Banner inside Viewport -->
+      <div id="viewport-toast" class="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-xs font-semibold bg-rose-600/95 text-white shadow-lg opacity-0 transition-opacity duration-200 whitespace-nowrap">
+        警告訊息
+      </div>
+    </section>
+
+    <!-- Interactive 30-Second Guided Tutorial Banner -->
+    <div id="tutorial-banner" class="hidden px-3 py-2 bg-gradient-to-r from-cyan-950/95 via-slate-900 to-cyan-950/90 border-b border-cyan-500/50 flex items-center justify-between gap-2 shrink-0">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-1.5">
+          <span id="tutorial-step-pill" class="px-1.5 py-0.5 rounded bg-cyan-500 text-slate-950 text-[10px] font-extrabold shrink-0">步驟 1/4</span>
+          <span id="tutorial-title" class="text-xs font-bold text-cyan-200 truncate">啟動主軸</span>
+        </div>
+        <p id="tutorial-desc" class="text-[11px] text-slate-200 leading-snug mt-0.5">車床靠工件旋轉、刀具進給來切削金屬，先按下發亮的「啟動主軸」！</p>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="btn-next-tutorial" type="button" class="machined-btn px-2 py-1 rounded-md bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/50 text-[10px] font-bold text-cyan-200">
+          下一步
+        </button>
+        <button id="btn-exit-tutorial" type="button" class="machined-btn px-2 py-1 rounded-md bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-[10px] font-semibold text-slate-300">
+          結束導覽
+        </button>
+      </div>
+    </div>
+
+    <!-- DRO (Digital Readout) Strip -->
+    <section id="dro-strip" class="grid grid-cols-3 gap-1.5 px-2.5 py-2 bg-[#141a24] border-b border-slate-800 shrink-0">
+      <!-- X Axis (Diameter) -->
+      <div class="dro-screen rounded-lg px-2.5 py-1.5 border border-slate-800 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-bold tracking-wider text-amber-400">X (Ø直徑)</span>
+          <button id="btn-zero-x" data-pro-only type="button" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium" title="相對歸零 / 恢復絕對">ABS</button>
+        </div>
+        <div id="dro-x" class="font-mono-dro text-base sm:text-xl font-bold text-amber-400 leading-tight mt-0.5">40.00</div>
+      </div>
+
+      <!-- Z Axis (Length) -->
+      <div class="dro-screen rounded-lg px-2.5 py-1.5 border border-slate-800 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-bold tracking-wider text-cyan-400">Z (軸向 mm)</span>
+          <button id="btn-zero-z" data-pro-only type="button" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium" title="設端面歸零">歸零</button>
+        </div>
+        <div id="dro-z" class="font-mono-dro text-base sm:text-xl font-bold text-cyan-400 leading-tight mt-0.5">5.00</div>
+      </div>
+
+      <!-- RPM Selector -->
+      <div data-pro-only class="dro-screen rounded-lg px-2.5 py-1.5 border border-slate-800 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-bold tracking-wider text-emerald-400">轉速 RPM</span>
+          <span class="text-[10px] text-slate-400">段速</span>
+        </div>
+        <div class="flex items-center justify-between gap-1 mt-0.5">
+          <button id="btn-rpm-down" type="button" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center">−</button>
+          <span id="dro-rpm" class="font-mono-dro text-sm sm:text-lg font-bold text-emerald-400">540</span>
+          <button id="btn-rpm-up" type="button" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center">+</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Primary Machine Action Bar -->
+    <section class="px-2.5 py-2 bg-[#171d29] border-b border-slate-800 shrink-0 space-y-2">
+      <!-- Row 1: Spindle, Auto-Feed, Coolant, Measure, Home, Reset -->
+      <div id="action-row-1" class="grid grid-cols-6 gap-1.5">
+        <button id="btn-spindle" type="button" class="col-span-2 machined-btn py-2 px-2 rounded-lg font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white shadow">
+          <span id="spindle-dot" class="w-2.5 h-2.5 rounded-full bg-white/80"></span>
+          <span id="spindle-label">啟動主軸</span>
+        </button>
+
+        <button id="btn-autofeed" data-pro-only type="button" class="machined-btn py-2 px-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 flex flex-col items-center justify-center leading-tight">
+          <span>自動進給</span>
+          <span id="autofeed-status" class="text-[9px] text-slate-500">關閉</span>
+        </button>
+
+        <button id="btn-coolant" data-tut-step="2" type="button" class="machined-btn py-2 px-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 flex flex-col items-center justify-center leading-tight">
+          <span>切削液</span>
+          <span id="coolant-status" class="text-[9px] text-slate-500">關閉</span>
+        </button>
+
+        <button id="btn-measure" type="button" class="machined-btn py-2 px-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 flex flex-col items-center justify-center leading-tight">
+          <span>卡尺量測</span>
+          <span id="measure-status" class="text-[9px] text-slate-500">待機</span>
+        </button>
+
+        <button id="btn-reset" type="button" class="machined-btn py-2 px-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-rose-950/70 border border-slate-700 hover:border-rose-600/50 text-slate-300 hover:text-rose-200 flex flex-col items-center justify-center leading-tight">
+          <span>換新毛胚</span>
+          <span class="text-[9px] text-slate-500">重置</span>
+        </button>
+      </div>
+
+      <!-- Row 2: Tool Turret & Feed Precision -->
+      <div id="action-row-2" data-tut-step="5" class="flex flex-wrap items-center justify-between gap-1.5">
+        <!-- 4 Cutting Tools -->
+        <div id="tool-group" data-tut-step="6" class="flex items-center gap-1 flex-1 min-w-[200px]" role="group" aria-label="選擇車刀">
+          <button data-tool="turning" type="button" class="tool-btn flex-1 py-1.5 px-1.5 rounded-md text-[11px] font-semibold border transition-colors bg-amber-500/20 border-amber-500 text-amber-300">
+            外徑刀
+          </button>
+          <button data-tool="grooving" type="button" class="tool-btn flex-1 py-1.5 px-1.5 rounded-md text-[11px] font-semibold border transition-colors bg-slate-800/90 border-slate-700 text-slate-400">
+            切槽刀
+          </button>
+          <button id="btn-tool-chamfer" data-tool="chamfer" type="button" class="tool-btn flex-1 py-1.5 px-1.5 rounded-md text-[11px] font-semibold border transition-colors bg-slate-800/90 border-slate-700 text-slate-400">
+            倒角刀
+          </button>
+          <button data-tool="round" type="button" class="tool-btn flex-1 py-1.5 px-1.5 rounded-md text-[11px] font-semibold border transition-colors bg-slate-800/90 border-slate-700 text-slate-400">
+            圓弧刀
+          </button>
+        </div>
+
+        <!-- Feed Precision Multiplier -->
+        <div id="scale-group" data-tut-step="5" class="flex items-center gap-1 bg-slate-900/90 p-0.5 rounded-lg border border-slate-800 shrink-0" role="group" aria-label="進給倍率">
+          <button data-scale="1" type="button" class="scale-btn px-2 py-1 rounded text-[11px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">粗車</button>
+          <button data-scale="0.25" type="button" class="scale-btn px-2 py-1 rounded text-[11px] font-semibold text-slate-400 border border-transparent">中車</button>
+          <button id="btn-scale-finish" data-scale="0.04" type="button" class="scale-btn px-2 py-1 rounded text-[11px] font-semibold text-slate-400 border border-transparent">精車</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tactile Dual Handwheels Deck (Ergonomic Mobile Control) -->
+    <section class="flex-1 flex flex-col justify-center px-3 py-3 bg-[#10151f] select-none">
+      <div class="grid grid-cols-2 gap-3 sm:gap-6 items-center max-w-xl mx-auto w-full">
+
+        <!-- Left Handwheel: X-Axis (Cross Slide / Diameter) -->
+        <div class="flex flex-col items-center">
+          <div class="flex items-center justify-between w-full max-w-[170px] mb-1.5">
+            <span class="text-xs font-bold text-amber-400 flex items-center gap-1">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+              X軸 橫向進刀
+            </span>
+            <span class="text-[10px] text-slate-500">徑向進退</span>
+          </div>
+
+          <!-- Rotary Handwheel -->
+          <div id="wheel-x" class="handwheel-outer relative w-32 h-32 sm:w-36 sm:h-36 rounded-full border-2 border-amber-500/35 flex items-center justify-center cursor-grab active:cursor-grabbing">
+            <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 120 120">
+              <circle cx="60" cy="60" r="56" fill="none" stroke="#1e293b" stroke-width="5"/>
+              <g id="wheel-x-spokes" transform="rotate(0 60 60)">
+                <g id="wheel-x-ticks"></g>
+                <line x1="60" y1="22" x2="60" y2="98" stroke="#475569" stroke-width="4.5" stroke-linecap="round"/>
+                <line x1="22" y1="60" x2="98" y2="60" stroke="#475569" stroke-width="4.5" stroke-linecap="round"/>
+                <circle cx="60" cy="27" r="6.5" fill="#f59e0b" stroke="#b45309" stroke-width="2"/>
+                <circle cx="60" cy="60" r="13" fill="#1e293b" stroke="#64748b" stroke-width="2"/>
+              </g>
+              <!-- Fixed 12-o'clock reference index pointer -->
+              <polygon points="60,8 55.5,1 64.5,1" fill="#fbbf24"/>
+            </svg>
+            <span class="relative z-10 font-mono-dro text-[11px] font-bold text-amber-300 pointer-events-none">X</span>
+          </div>
+
+          <!-- Micro-step Jog Buttons for X -->
+          <div class="grid grid-cols-2 gap-1.5 w-full max-w-[170px] mt-2">
+            <button id="jog-x-minus" type="button" class="machined-btn py-2 rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-amber-600/30 border border-slate-700 text-amber-300 text-xs font-bold">
+              ▲ X− 進刀
+            </button>
+            <button id="jog-x-plus" type="button" class="machined-btn py-2 rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-amber-600/30 border border-slate-700 text-amber-300 text-xs font-bold">
+              X+ 退刀 ▼
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Handwheel: Z-Axis (Carriage / Longitudinal) -->
+        <div class="flex flex-col items-center">
+          <div class="flex items-center justify-between w-full max-w-[170px] mb-1.5">
+            <span class="text-xs font-bold text-cyan-400 flex items-center gap-1">
+              <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+              Z軸 大拖板
+            </span>
+            <span class="text-[10px] text-slate-500">左右移動</span>
+          </div>
+
+          <!-- Rotary Handwheel -->
+          <div id="wheel-z" class="handwheel-outer relative w-32 h-32 sm:w-36 sm:h-36 rounded-full border-2 border-cyan-500/35 flex items-center justify-center cursor-grab active:cursor-grabbing">
+            <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 120 120">
+              <circle cx="60" cy="60" r="56" fill="none" stroke="#1e293b" stroke-width="5"/>
+              <g id="wheel-z-spokes" transform="rotate(0 60 60)">
+                <g id="wheel-z-ticks"></g>
+                <line x1="60" y1="22" x2="60" y2="98" stroke="#475569" stroke-width="4.5" stroke-linecap="round"/>
+                <line x1="22" y1="60" x2="98" y2="60" stroke="#475569" stroke-width="4.5" stroke-linecap="round"/>
+                <circle cx="60" cy="27" r="6.5" fill="#06b6d4" stroke="#0e7490" stroke-width="2"/>
+                <circle cx="60" cy="60" r="13" fill="#1e293b" stroke="#64748b" stroke-width="2"/>
+              </g>
+              <!-- Fixed 12-o'clock reference index pointer -->
+              <polygon points="60,8 55.5,1 64.5,1" fill="#22d3ee"/>
+            </svg>
+            <span class="relative z-10 font-mono-dro text-[11px] font-bold text-cyan-300 pointer-events-none">Z</span>
+          </div>
+
+          <!-- Micro-step Jog Buttons for Z -->
+          <div class="grid grid-cols-2 gap-1.5 w-full max-w-[170px] mt-2">
+            <button id="jog-z-minus" type="button" class="machined-btn py-2 rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-cyan-600/30 border border-slate-700 text-cyan-300 text-xs font-bold">
+              ◀ Z− 左切
+            </button>
+            <button id="jog-z-plus" type="button" class="machined-btn py-2 rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-cyan-600/30 border border-slate-700 text-cyan-300 text-xs font-bold">
+              Z+ 右退 ▶
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Quick Helper Row -->
+      <div id="bottom-helper-row" data-pro-only class="flex items-center justify-between gap-2 max-w-xl mx-auto w-full mt-2.5 pt-2 border-t border-slate-800/80 text-[11px] text-slate-400">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-home-tool" type="button" class="machined-btn px-2 py-1 rounded bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-300 font-medium">
+            安全退刀點
+          </button>
+          <button id="btn-start-tutorial" type="button" class="machined-btn px-2 py-1 rounded bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 font-semibold">
+            30秒導覽
+          </button>
+        </div>
+        <span id="step-hint" class="text-center text-[11px] text-slate-400">單次點按：0.50 mm（拖曳手輪可連續旋轉）</span>
+        <span class="hidden sm:inline text-[10px] text-slate-500">鍵盤: 方向鍵/Space</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- MODAL: Blueprint / Practice Challenge Selector -->
+  <div id="modal-blueprint" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="w-full max-w-md bg-[#171d29] border border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88dvh]">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="text-base font-bold text-slate-100">選擇車削練習圖面</h2>
+        <button data-close="modal-blueprint" type="button" class="p-1 rounded-lg hover:bg-slate-800 text-slate-400">✕</button>
+      </div>
+      <div id="blueprint-list" class="p-3 space-y-2.5 overflow-y-auto custom-scroll"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: Stock & Material Settings -->
+  <div id="modal-settings" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="w-full max-w-md bg-[#171d29] border border-slate-700 rounded-2xl shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="text-base font-bold text-slate-100">毛胚尺寸與材質設定</h2>
+        <button data-close="modal-settings" type="button" class="p-1 rounded-lg hover:bg-slate-800 text-slate-400">✕</button>
+      </div>
+      <div class="p-4 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1.5">工件材質</label>
+          <div class="grid grid-cols-3 gap-2" id="material-options">
+            <button data-mat="steel" type="button" class="mat-opt py-2 px-2 rounded-lg border text-xs font-semibold">S45C 中碳鋼</button>
+            <button data-mat="aluminum" type="button" class="mat-opt py-2 px-2 rounded-lg border text-xs font-semibold">6061 鋁合金</button>
+            <button data-mat="brass" type="button" class="mat-opt py-2 px-2 rounded-lg border text-xs font-semibold">C3604 黃銅</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1.5">毛胚直徑 (Ø mm)</label>
+          <div class="grid grid-cols-3 gap-2" id="diam-options">
+            <button data-diam="32" type="button" class="diam-opt py-2 rounded-lg border text-xs font-mono-dro font-bold">Ø32 mm</button>
+            <button data-diam="40" type="button" class="diam-opt py-2 rounded-lg border text-xs font-mono-dro font-bold">Ø40 mm</button>
+            <button data-diam="48" type="button" class="diam-opt py-2 rounded-lg border text-xs font-mono-dro font-bold">Ø48 mm</button>
+          </div>
+        </div>
+        <div class="pt-1 flex justify-end gap-2">
+          <button data-close="modal-settings" type="button" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300">取消</button>
+          <button id="btn-apply-settings" type="button" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">套用並更換毛胚</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Inspection Report -->
+  <div id="modal-inspect" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="w-full max-w-md bg-[#171d29] border border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88dvh]">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="text-base font-bold text-slate-100">工件公差檢驗報告</h2>
+        <button data-close="modal-inspect" type="button" class="p-1 rounded-lg hover:bg-slate-800 text-slate-400">✕</button>
+      </div>
+      <div id="inspect-body" class="p-4 space-y-3 overflow-y-auto custom-scroll"></div>
+      <div class="px-4 py-3 border-t border-slate-800 flex items-center justify-end gap-2">
+        <button data-close="modal-inspect" type="button" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">繼續加工</button>
+        <button id="btn-enter-free-mode" type="button" class="hidden px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg">進入自由模式 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Help Guide -->
+  <div id="modal-help" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="w-full max-w-md bg-[#171d29] border border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85dvh]">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="text-base font-bold text-slate-100">車床操作快速指南</h2>
+        <button data-close="modal-help" type="button" class="p-1 rounded-lg hover:bg-slate-800 text-slate-400">✕</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed overflow-y-auto custom-scroll">
+        <p><strong class="text-emerald-400">1. 啟動主軸：</strong>切削前務必先按「啟動主軸」，未轉動就碰觸工件會觸發撞刀保護。可依材質調整 RPM 並觀察切削速度 <code>V (m/min)</code>。</p>
+        <p><strong class="text-cyan-400">2. 雙手輪操控：</strong>用手指順時針／逆時針拖曳下方兩個圓形手輪，或按微調鍵。左輪控制 <strong>X 軸</strong>（直徑進刀），右輪控制 <strong>Z 軸</strong>（左右進退）。</p>
+        <p><strong class="text-amber-400">3. 粗車／中車／精車：</strong>先用「粗車」快速去料，接近目標尺寸前切換「精車」進行 <code>0.02 mm</code> 級微調，避免過切報廢。</p>
+        <p><strong class="text-emerald-300">4. 進刀阻力、粗糙度與手機震動：</strong>進刀越深、材質越硬（如中碳鋼）或使用寬刃切槽刀時，切削阻力（N）會大幅上升，手輪進給會變重、主軸轉速微微掉轉並觸發較強的手機震動；若單次切深過大將觸發過載悶車保護。手輪轉速同時決定表面粗糙度 Ra，慢速平穩進刀可車出光亮細緻的精車面。</p>
+        <p><strong class="text-sky-300">5. 卡尺量測與評分：</strong>點擊「卡尺量測」會暫停主軸，點擊或滑動工件即可讀取該處直徑、表面粗糙度 Ra 與長度；在圖面題庫模式下可按「檢驗評分」檢查公差。</p>
+      </div>
+      <div class="px-4 py-3 border-t border-slate-800 flex justify-end">
+        <button data-close="modal-help" type="button" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ============================================================
+      // 1. CONSTANTS, MATERIALS & BLUEPRINT CHALLENGES
+      // ============================================================
+      const WORKPIECE_LENGTH = 100; // mm (Z goes from -100 at chuck face to 0 at right end face)
+      const SLICES = 250;           // 0.4 mm per slice
+      const SLICE_MM = WORKPIECE_LENGTH / SLICES;
+      const RPM_STEPS = [180, 320, 540, 820, 1200, 1600];
+
+      const MATERIALS = {
+        steel: {
+          name: 'S45C 中碳鋼',
+          light: '#cbd5e1',
+          mid: '#64748b',
+          dark: '#1e293b',
+          cutLight: '#e2e8f0',
+          cutMid: '#94a3b8',
+          chipColor: '#fb923c',
+          spark: true,
+          maxSafeDoc: 2.2
+        },
+        aluminum: {
+          name: '6061 鋁合金',
+          light: '#f8fafc',
+          mid: '#cbd5e1',
+          dark: '#475569',
+          cutLight: '#ffffff',
+          cutMid: '#e2e8f0',
+          chipColor: '#e2e8f0',
+          spark: false,
+          maxSafeDoc: 3.5
+        },
+        brass: {
+          name: 'C3604 黃銅',
+          light: '#fde68a',
+          mid: '#d97706',
+          dark: '#78350f',
+          cutLight: '#fef3c7',
+          cutMid: '#f59e0b',
+          chipColor: '#fbbf24',
+          spark: false,
+          maxSafeDoc: 3.0
+        }
+      };
+
+      const TOOLS = {
+        turning:  { name: '捨棄式外徑車刀', widthMm: 0.8, profile: 'turning',  color: '#f59e0b' },
+        grooving: { name: '切槽刀 (3mm)', widthMm: 3.0, profile: 'grooving', color: '#38bdf8' },
+        chamfer:  { name: '45° 倒角刀', widthMm: 2.4, profile: 'chamfer',  color: '#a78bfa' },
+        round:    { name: 'R3 圓弧刀', widthMm: 3.2, profile: 'round',    color: '#34d399' }
+      };
+
+      // Blueprint target diameter function takes zDistFromRightEnd (0 at right tip, 100 at chuck)
+      const BLUEPRINTS = [
+        {
+          id: 'tutorial_shaft',
+          title: '新手實習導覽：第一支軸承軸',
+          badge: '7步導覽',
+          stockDiam: 40,
+          tolerance: 0.30,
+          desc: '完整體驗機械科實習流程：啟動主軸 → 開切削液 → 粗車外徑 → 精車修準 Ø34×28mm → 端面倒角 → 卡尺量測與軸承裝配！',
+          targetFn: (dist) => {
+            if (dist <= 2) return 30 + dist * 2; // C2 chamfer on right edge
+            return dist <= 28 ? 34 : 40;
+          },
+          checkZones: [
+            { label: '軸承配合段 (Z 4~24mm)', from: 4, to: 24, target: 34 }
+          ]
+        },
+        {
+          id: 'free',
+          title: '自由車削模式',
+          badge: '自由練習',
+          stockDiam: 40,
+          tolerance: 0.25,
+          desc: '無尺寸限制，自由測試外徑車削、切槽、倒角與圓弧成型。',
+          targetFn: null,
+          checkZones: []
+        },
+        {
+          id: 'stepped',
+          title: '基礎三段階級軸',
+          badge: '入門必練',
+          stockDiam: 40,
+          tolerance: 0.25,
+          desc: '毛胚 Ø40mm：右段 Ø24×30mm、中段 Ø32×35mm、左段保留 Ø38mm（公差 ±0.25mm）。',
+          targetFn: (dist) => {
+            if (dist <= 30) return 24;
+            if (dist <= 65) return 32;
+            return 38;
+          },
+          checkZones: [
+            { label: '右段外徑 (Z 5~25mm)', from: 5, to: 25, target: 24 },
+            { label: '中段外徑 (Z 35~60mm)', from: 35, to: 60, target: 32 },
+            { label: '左段外徑 (Z 70~90mm)', from: 70, to: 90, target: 38 }
+          ]
+        },
+        {
+          id: 'groove_shaft',
+          title: '階級退刀槽軸（丙級風格）',
+          badge: '進階實作',
+          stockDiam: 40,
+          tolerance: 0.25,
+          desc: '毛胚 Ø40mm：前端 Ø26×36mm、根部切寬 4mm 退刀槽 Ø20mm、後段 Ø36mm。',
+          targetFn: (dist) => {
+            if (dist <= 2) return 22 + dist * 2; // C2 chamfer
+            if (dist <= 36) return 26;
+            if (dist <= 40) return 20; // 4mm relief groove
+            if (dist <= 75) return 36;
+            return 40;
+          },
+          checkZones: [
+            { label: '前端外徑 (Z 6~32mm)', from: 6, to: 32, target: 26 },
+            { label: '退刀槽底徑 (Z 37~39mm)', from: 37, to: 39, target: 20 },
+            { label: '後段外徑 (Z 44~72mm)', from: 44, to: 72, target: 36 }
+          ]
+        },
+        {
+          id: 'taper',
+          title: '階級錐度軸',
+          badge: '雙軸聯動',
+          stockDiam: 40,
+          tolerance: 0.35,
+          desc: '毛胚 Ø40mm：前端 Ø22×25mm，中段長 35mm 平滑錐度由 Ø22 漸增至 Ø36，後段 Ø36mm。',
+          targetFn: (dist) => {
+            if (dist <= 25) return 22;
+            if (dist <= 60) return 22 + ((dist - 25) / 35) * 14;
+            return 36;
+          },
+          checkZones: [
+            { label: '前端直段 (Z 4~22mm)', from: 4, to: 22, target: 22 },
+            { label: '錐度中點 (Z 40~45mm)', from: 40, to: 45, target: 29 },
+            { label: '後段直段 (Z 65~88mm)', from: 65, to: 88, target: 36 }
+          ]
+        }
+      ];
+
+      // ============================================================
+      // 2. APPLICATION STATE
+      // ============================================================
+      const state = {
+        material: 'steel',
+        stockDiam: 40,          // mm
+        blueprintId: 'free',
+        showGhost: true,
+        showLoupe: true,
+        radii: new Float32Array(SLICES),      // index 0 = chuck end (Z=-100), SLICES-1 = right tip (Z=0)
+        roughness: new Float32Array(SLICES),  // visual sheen 0 (raw) -> 1 (fresh cut)
+        surfaceRa: new Float32Array(SLICES),  // machined Ra in micrometers (-1 = uncut raw stock)
+        sliceHeat: new Float32Array(SLICES),  // live thermal glow 0..1 (cools over time)
+        sliceTemper: new Float32Array(SLICES),// permanent heat-tint / blue-violet oxidation 0..1
+        toolHeat: 0,                          // live carbide tip glow 0..1
+        lastMoveTime: performance.now(),
+        feedSpeedSmoothed: 0,                 // mm/s handwheel/auto feed speed
+        currentRa: null,                      // latest cutting Ra
+        vibAmp: 0,                            // current cutting load intensity for haptics/audio
+        vibPhase: 0,
+        lastHapticTime: 0,
+        cuttingLoad: 0,                       // 0.0 -> 1.0+ normalized cutting resistance
+        cuttingForceN: 0,                     // estimated cutting force in Newtons
+        rpmDroop: 0,                          // spindle RPM drop ratio under cutting load (0..0.3)
+        tutorialActive: false,
+        tutorialStep: 0,                      // 1..4
+        lastOvercutToastTime: 0,
+        fitAnimId: null,
+        spindleOn: false,
+        rpmIndex: 2,            // 540 RPM
+        chuckAngle: 0,
+        tool: 'turning',
+        // Tool coordinates in machine mm:
+        // z = 0 is right end face, negative goes toward chuck (-100), positive is right of workpiece
+        // xDiam = diameter coordinate (e.g. 44 means 22mm radius)
+        toolZ: 6.0,
+        toolXDiam: 46.0,
+        zeroOffsetZ: 0,
+        relativeXMode: false,
+        zeroOffsetX: 0,
+        scale: 1,               // 1 (rough), 0.25 (medium), 0.04 (finish)
+        autoFeed: false,
+        coolantOn: false,
+        measureMode: false,
+        measureSlice: Math.floor(SLICES * 0.75),
+        soundEnabled: true,
+        hapticEnabled: true,
+        isCutting: false,
+        cutIntensity: 0,
+        particles: [],
+        wheelZDeg: 0,
+        wheelXDeg: 0,
+        pendingMat: 'steel',
+        pendingDiam: 40,
+        toastTimer: null,
+        lastCrashTime: 0
+      };
+
+      // ============================================================
+      // 3. WEB AUDIO SYNTHESIZER (Spindle Hum + Cutting Hiss + Beep)
+      // ============================================================
+      const audio = {
+        ctx: null,
+        spindleOsc: null,
+        spindleGain: null,
+        cutNode: null,
+        cutFilter: null,
+        cutGain: null,
+        initialized: false,
+
+        init() {
+          if (this.initialized) {
+            if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+            return;
+          }
+          try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            this.ctx = new AudioCtx();
+
+            // Spindle hum oscillator
+            this.spindleOsc = this.ctx.createOscillator();
+            this.spindleOsc.type = 'sawtooth';
+            const spindleFilter = this.ctx.createBiquadFilter();
+            spindleFilter.type = 'lowpass';
+            spindleFilter.frequency.value = 180;
+            this.spindleGain = this.ctx.createGain();
+            this.spindleGain.gain.value = 0;
+
+            this.spindleOsc.connect(spindleFilter);
+            spindleFilter.connect(this.spindleGain);
+            this.spindleGain.connect(this.ctx.destination);
+            this.spindleOsc.start();
+
+            // White noise for cutting sound
+            const bufSize = this.ctx.sampleRate * 1.5;
+            const buffer = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+
+            this.cutNode = this.ctx.createBufferSource();
+            this.cutNode.buffer = buffer;
+            this.cutNode.loop = true;
+
+            this.cutFilter = this.ctx.createBiquadFilter();
+            this.cutFilter.type = 'bandpass';
+            this.cutFilter.frequency.value = 1800;
+            this.cutFilter.Q.value = 2.2;
+
+            this.cutGain = this.ctx.createGain();
+            this.cutGain.gain.value = 0;
+
+            this.cutNode.connect(this.cutFilter);
+            this.cutFilter.connect(this.cutGain);
+            this.cutGain.connect(this.ctx.destination);
+            this.cutNode.start();
+
+            this.initialized = true;
+          } catch (_) {
+            // Audio unavailable
+          }
+        },
+
+        update() {
+          if (!this.initialized || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          if (!state.soundEnabled) {
+            this.spindleGain.gain.setTargetAtTime(0, now, 0.05);
+            this.cutGain.gain.setTargetAtTime(0, now, 0.04);
+            return;
+          }
+          const rpm = RPM_STEPS[state.rpmIndex] * (1 - state.rpmDroop);
+          if (state.spindleOn) {
+            const freq = 42 + (rpm / 1600) * 68;
+            this.spindleOsc.frequency.setTargetAtTime(freq, now, 0.06);
+            this.spindleGain.gain.setTargetAtTime(0.045 + state.cuttingLoad * 0.025, now, 0.06);
+          } else {
+            this.spindleGain.gain.setTargetAtTime(0, now, 0.1);
+          }
+
+          if (state.spindleOn && state.isCutting) {
+            const chatterMod = Math.sin(state.vibPhase * 1.7) * state.vibAmp * 160;
+            const gain = Math.min(0.16, 0.035 + state.cutIntensity * 0.075 + state.vibAmp * 0.015);
+            const cutFreq = state.material === 'aluminum' ? 2400 : state.material === 'brass' ? 1900 : 1450;
+            this.cutFilter.frequency.setTargetAtTime(Math.max(400, cutFreq + state.cutIntensity * 380 + chatterMod), now, 0.025);
+            this.cutGain.gain.setTargetAtTime(gain, now, 0.025);
+          } else {
+            this.cutGain.gain.setTargetAtTime(0, now, 0.05);
+          }
+        },
+
+        beep(freq = 660, duration = 0.12) {
+          if (!state.soundEnabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'square';
+            osc.frequency.value = freq;
+            g.gain.setValueAtTime(0.06, this.ctx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start();
+            osc.stop(this.ctx.currentTime + duration);
+          } catch (_) {}
+        }
+      };
+
+      // ============================================================
+      // 4. DOM ELEMENTS
+      // ============================================================
+      const canvas = document.getElementById('lathe-canvas');
+      const ctx = canvas.getContext('2d');
+      const elBtnToggleLoupe = document.getElementById('btn-toggle-loupe');
+
+      const elHeaderSub = document.getElementById('header-subtitle');
+      const elBadgeSpindle = document.getElementById('badge-spindle');
+      const elBadgeSpeed = document.getElementById('badge-speed');
+      const elBadgeRa = document.getElementById('badge-ra');
+      const elBadgeLoad = document.getElementById('badge-load');
+      const elLoadText = document.getElementById('load-text');
+      const elLoadBar = document.getElementById('load-bar');
+      const elBadgeMeasure = document.getElementById('badge-measure');
+      const elBtnToggleGhost = document.getElementById('btn-toggle-ghost');
+      const elBtnInspect = document.getElementById('btn-inspect');
+      const elToast = document.getElementById('viewport-toast');
+
+      const elDroX = document.getElementById('dro-x');
+      const elDroZ = document.getElementById('dro-z');
+      const elDroRpm = document.getElementById('dro-rpm');
+      const elBtnZeroX = document.getElementById('btn-zero-x');
+      const elBtnZeroZ = document.getElementById('btn-zero-z');
+
+      const elBtnSpindle = document.getElementById('btn-spindle');
+      const elSpindleLabel = document.getElementById('spindle-label');
+      const elSpindleDot = document.getElementById('spindle-dot');
+      const elBtnAutofeed = document.getElementById('btn-autofeed');
+      const elAutofeedStatus = document.getElementById('autofeed-status');
+      const elBtnCoolant = document.getElementById('btn-coolant');
+      const elCoolantStatus = document.getElementById('coolant-status');
+      const elBtnMeasure = document.getElementById('btn-measure');
+      const elMeasureStatus = document.getElementById('measure-status');
+      const elStepHint = document.getElementById('step-hint');
+
+      const elWheelZ = document.getElementById('wheel-z');
+      const elWheelX = document.getElementById('wheel-x');
+      const elWheelZSpokes = document.getElementById('wheel-z-spokes');
+      const elWheelXSpokes = document.getElementById('wheel-x-spokes');
+
+      // ============================================================
+      // 5. HELPER FUNCTIONS
+      // ============================================================
+      function showToast(msg, tone = 'rose') {
+        elToast.textContent = msg;
+        elToast.className = `pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-xs font-semibold shadow-lg transition-opacity duration-200 whitespace-nowrap ${
+          tone === 'emerald' ? 'bg-emerald-600/95 text-white' :
+          tone === 'amber' ? 'bg-amber-500/95 text-slate-950' :
+          'bg-rose-600/95 text-white'
+        } opacity-100`;
+        clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(() => {
+          elToast.classList.remove('opacity-100');
+          elToast.classList.add('opacity-0');
+        }, 2100);
+      }
+
+      function triggerHaptic(pattern) {
+        if (!state.hapticEnabled) return;
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          try {
+            navigator.vibrate(pattern);
+          } catch (_) {}
+        }
+      }
+
+      function initWorkpiece() {
+        const r = state.stockDiam / 2;
+        state.radii.fill(r);
+        state.roughness.fill(0);
+        state.surfaceRa.fill(-1);
+        state.sliceHeat.fill(0);
+        state.sliceTemper.fill(0);
+        state.toolHeat = 0;
+        state.currentRa = null;
+        state.feedSpeedSmoothed = 0;
+        state.vibAmp = 0;
+        state.cuttingLoad = 0;
+        state.cuttingForceN = 0;
+        state.rpmDroop = 0;
+        state.particles = [];
+        state.autoFeed = false;
+        homeTool();
+        updateUI();
+      }
+
+      function homeTool() {
+        state.toolZ = 6.0;
+        state.toolXDiam = state.stockDiam + 6.0;
+        state.autoFeed = false;
+        updateUI();
+      }
+
+      function getActiveBlueprint() {
+        return BLUEPRINTS.find(b => b.id === state.blueprintId) || BLUEPRINTS[1];
+      }
+
+      // Convert millimeter error into intuitive everyday comparisons for non-engineers
+      function formatHumanScale(absErrMm) {
+        if (absErrMm <= 0.05) return '比一根頭髮還細（髮絲約 0.07 mm）';
+        if (absErrMm <= 0.12) return '約 1 根頭髮的寬度（約 0.07 mm）';
+        if (absErrMm <= 0.25) return '約 2~3 根頭髮或 1 張影印紙厚度（0.10 mm）';
+        if (absErrMm <= 0.60) return '約 1 張名片的厚度';
+        return '超過 1 張信用卡厚度（0.76 mm）';
+      }
+
+      const TUTORIAL_STEPS = [
+        null,
+        {
+          title: '步驟 1：啟動主軸',
+          desc: '車床靠工件高速旋轉、車刀進給來切削金屬。先按發亮的「啟動主軸」，讓 S45C 中碳鋼毛胚轉起來！',
+          highlightIds: ['btn-spindle']
+        },
+        {
+          title: '步驟 2：開啟切削液（降溫降阻）',
+          desc: '切削中碳鋼會產生高溫與阻力！按一下發亮的「切削液」噴灑冷卻液，可降低阻力並防止燒出高溫氧化紋。',
+          highlightIds: ['btn-coolant']
+        },
+        {
+          title: '步驟 3：左手輪 X 軸粗車進刀',
+          desc: '逆時針轉左手輪（或按 ▲ X− 進刀），觀察刻度盤先切到約 Ø35.5 mm（保留精車餘量，別一次車到底！）。',
+          highlightIds: ['wheel-x', 'jog-x-minus']
+        },
+        {
+          title: '步驟 4：右手輪 Z 軸往左粗車外徑',
+          desc: '保持進刀深度，逆時針轉右手輪（或按 ◀ Z− 左切），沿青色虛線往左車出約 28 mm，感受切深阻力與捲曲鐵屑！',
+          highlightIds: ['wheel-z', 'jog-z-minus']
+        },
+        {
+          title: '步驟 5：切換「精車」修準 Ø34.00 mm',
+          desc: '按發亮的「精車」並放慢手輪轉速，對照上方 4.5× 微距鏡把外徑修到貼近青色虛線（Ø34.00 mm），慢轉才能車出光亮低 Ra 表面！',
+          highlightIds: ['btn-scale-finish']
+        },
+        {
+          title: '步驟 6：換「倒角刀」幫軸端去毛邊',
+          desc: '實習必備收尾：點「倒角刀」後，移到工件最右端邊緣（Z ≈ 0）輕點一下車出 45° 倒角，軸承才容易套入！',
+          highlightIds: ['btn-tool-chamfer']
+        },
+        {
+          title: '步驟 7：卡尺量測與軸承裝配實測',
+          desc: '大功告成！先按「卡尺量測」停機滑動工件讀實測直徑與 Ra，再按右上角「檢驗評分」試試把軸裝進軸承！',
+          highlightIds: ['btn-measure', 'btn-inspect']
+        }
+      ];
+
+      function clearTutorialHighlights() {
+        document.querySelectorAll('.guide-highlight').forEach(el => el.classList.remove('guide-highlight'));
+      }
+
+      function buildHandwheelDials() {
+        const NS = 'http://www.w3.org/2000/svg';
+        const specs = [
+          { id: 'wheel-x-ticks', majorColor: '#fbbf24', minorColor: '#64748b', labels: ['0', '2', '4', '6'] },
+          { id: 'wheel-z-ticks', majorColor: '#38bdf8', minorColor: '#64748b', labels: ['0', '3', '6', '9'] }
+        ];
+        specs.forEach(spec => {
+          const g = document.getElementById(spec.id);
+          if (!g) return;
+          g.innerHTML = '';
+          const totalTicks = 40;
+          for (let i = 0; i < totalTicks; i++) {
+            const deg = (i * 360) / totalTicks;
+            const rad = ((deg - 90) * Math.PI) / 180;
+            const isMajor = i % 10 === 0;
+            const isMid = i % 5 === 0 && !isMajor;
+            const rOuter = 55;
+            const rInner = isMajor ? 45.5 : isMid ? 48 : 50.5;
+
+            const line = document.createElementNS(NS, 'line');
+            line.setAttribute('x1', (60 + Math.cos(rad) * rInner).toFixed(2));
+            line.setAttribute('y1', (60 + Math.sin(rad) * rInner).toFixed(2));
+            line.setAttribute('x2', (60 + Math.cos(rad) * rOuter).toFixed(2));
+            line.setAttribute('y2', (60 + Math.sin(rad) * rOuter).toFixed(2));
+            line.setAttribute('stroke', isMajor ? spec.majorColor : isMid ? '#94a3b8' : spec.minorColor);
+            line.setAttribute('stroke-width', isMajor ? '1.8' : isMid ? '1.3' : '0.9');
+            g.appendChild(line);
+
+            if (isMajor) {
+              const labelIdx = i / 10;
+              const rText = 39.5;
+              const tx = 60 + Math.cos(rad) * rText;
+              const ty = 60 + Math.sin(rad) * rText;
+              const text = document.createElementNS(NS, 'text');
+              text.setAttribute('x', tx.toFixed(1));
+              text.setAttribute('y', (ty + 2.6).toFixed(1));
+              text.setAttribute('fill', spec.majorColor);
+              text.setAttribute('font-size', '7.5');
+              text.setAttribute('font-weight', '700');
+              text.setAttribute('font-family', 'JetBrains Mono, monospace');
+              text.setAttribute('text-anchor', 'middle');
+              text.textContent = spec.labels[labelIdx];
+              g.appendChild(text);
+            }
+          }
+        });
+      }
+
+      function syncTutorialUI() {
+        const banner = document.getElementById('tutorial-banner');
+        const droStrip = document.getElementById('dro-strip');
+        const actionRow1 = document.getElementById('action-row-1');
+        const btnNext = document.getElementById('btn-next-tutorial');
+        clearTutorialHighlights();
+
+        const totalSteps = TUTORIAL_STEPS.length - 1;
+        const isTut = Boolean(state.tutorialActive && state.tutorialStep >= 1 && state.tutorialStep <= totalSteps);
+
+        // Hide strictly pro-only controls during tutorial
+        document.querySelectorAll('[data-pro-only]').forEach(el => {
+          el.classList.toggle('hidden', isTut);
+        });
+
+        // Progressively unlock step-gated controls as the learner advances
+        document.querySelectorAll('[data-tut-step]').forEach(el => {
+          const reqStep = parseInt(el.dataset.tutStep, 10);
+          const shouldHide = isTut && state.tutorialStep < reqStep;
+          el.classList.toggle('hidden', shouldHide);
+        });
+
+        // Rebalance DRO & Action Bar grids cleanly at each progressive step
+        if (droStrip) {
+          droStrip.classList.toggle('grid-cols-2', isTut);
+          droStrip.classList.toggle('grid-cols-3', !isTut);
+        }
+        if (actionRow1) {
+          actionRow1.classList.remove('grid-cols-4', 'grid-cols-5', 'grid-cols-6');
+          if (!isTut) {
+            actionRow1.classList.add('grid-cols-6');
+          } else if (state.tutorialStep < 2) {
+            actionRow1.classList.add('grid-cols-4');
+          } else {
+            actionRow1.classList.add('grid-cols-5');
+          }
+        }
+
+        if (!isTut) {
+          banner.classList.add('hidden');
+          const bp = getActiveBlueprint();
+          elBtnToggleGhost.classList.toggle('hidden', !Boolean(bp.targetFn));
+          return;
+        }
+
+        const info = TUTORIAL_STEPS[state.tutorialStep];
+        banner.classList.remove('hidden');
+        document.getElementById('tutorial-step-pill').textContent = `步驟 ${state.tutorialStep}/${totalSteps}`;
+        document.getElementById('tutorial-title').textContent = info.title;
+        document.getElementById('tutorial-desc').textContent = info.desc;
+        if (btnNext) btnNext.classList.toggle('hidden', state.tutorialStep >= totalSteps);
+
+        info.highlightIds.forEach(id => {
+          const el = document.getElementById(id);
+          if (el && !el.classList.contains('hidden')) el.classList.add('guide-highlight');
+        });
+      }
+
+      function startGuidedTutorial() {
+        state.blueprintId = 'tutorial_shaft';
+        state.stockDiam = 40;
+        state.material = 'steel'; // S45C steel showcases coolant, resistance & finish
+        state.tool = 'turning';
+        state.showGhost = true;
+        state.spindleOn = false;
+        state.coolantOn = false;
+        state.measureMode = false;
+        state.scale = 1;
+        document.querySelectorAll('.tool-btn').forEach(b => {
+          const active = b.dataset.tool === 'turning';
+          b.className = active
+            ? 'tool-btn flex-1 py-1.5 px-1.5 rounded-md text-[11px] font-semibold border transition-colors bg-amber-500/20 border-amber-500 text-amber-300'
+            : 'tool-btn flex-1 py-1.5 px-1.5 rounded-md text-[11px] font-semibold border transition-colors bg-slate-800/90 border-slate-700 text-slate-400';
+        });
+        document.querySelectorAll('.scale-btn').forEach(b => {
+          const active = parseFloat(b.dataset.scale) === 1;
+          b.className = active
+            ? 'scale-btn px-2 py-1 rounded text-[11px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+            : 'scale-btn px-2 py-1 rounded text-[11px] font-semibold text-slate-400 border border-transparent';
+        });
+        initWorkpiece();
+        state.tutorialActive = true;
+        state.tutorialStep = 1;
+        syncTutorialUI();
+      }
+
+      function switchToFreeMode() {
+        state.tutorialActive = false;
+        state.blueprintId = 'free';
+        state.material = 'steel';
+        state.stockDiam = 40;
+        state.measureMode = false;
+        state.spindleOn = false;
+        initWorkpiece();
+        syncTutorialUI();
+        closeModal('modal-inspect');
+        showToast('已切換至自由車削模式，全部進階功能已解鎖！', 'emerald');
+      }
+
+      function advanceTutorialStep(targetStep, toastMsg) {
+        state.tutorialStep = targetStep;
+        syncTutorialUI();
+        audio.beep(780 + targetStep * 45, 0.08);
+        if (toastMsg) showToast(toastMsg, 'emerald');
+      }
+
+      function checkTutorialProgress() {
+        if (!state.tutorialActive) return;
+        if (state.tutorialStep === 1 && state.spindleOn) {
+          advanceTutorialStep(2);
+        } else if (state.tutorialStep === 2 && state.coolantOn) {
+          advanceTutorialStep(3, '切削液已開啟，接著用左手輪進刀！');
+        } else if (state.tutorialStep === 3 && state.isCutting && state.toolXDiam <= 36.8) {
+          advanceTutorialStep(4);
+        } else if (state.tutorialStep === 4) {
+          const checkIdx = Math.floor(((WORKPIECE_LENGTH - 22) / WORKPIECE_LENGTH) * SLICES);
+          if (state.radii[checkIdx] * 2 <= 37.5) {
+            advanceTutorialStep(5, '粗車完成！已解鎖「精車」與表面粗糙度 Ra');
+          }
+        } else if (state.tutorialStep === 5) {
+          const checkIdx = Math.floor(((WORKPIECE_LENGTH - 15) / WORKPIECE_LENGTH) * SLICES);
+          if (state.scale <= 0.05 && state.radii[checkIdx] * 2 <= 34.45) {
+            advanceTutorialStep(6, '精車達標！已解鎖「倒角刀」幫軸端去毛邊');
+          }
+        } else if (state.tutorialStep === 6) {
+          if (state.tool === 'chamfer' && state.isCutting && state.toolZ >= -4.5) {
+            advanceTutorialStep(7, '倒角完成！現在用卡尺量測並按「檢驗評分」吧！');
+          }
+        }
+      }
+
+      // ============================================================
+      // 6. CUTTING PHYSICS & TOOL MOTION
+      // ============================================================
+      function moveTool(dz, dxDiam) {
+        if (state.measureMode) {
+          showToast('目前為卡尺量測模式，請先關閉再移動刀架', 'amber');
+          return;
+        }
+
+        const prevZ = state.toolZ;
+        const prevX = state.toolXDiam;
+
+        let nextZ = Math.max(-WORKPIECE_LENGTH + 2.0, Math.min(18.0, prevZ + dz));
+        let nextX = Math.max(2.0, Math.min(62.0, prevX + dxDiam));
+
+        // Chuck safety limit warning
+        if (prevZ + dz < -WORKPIECE_LENGTH + 2.0) {
+          state.autoFeed = false;
+          const now = performance.now();
+          if (now - state.lastCrashTime > 900) {
+            state.lastCrashTime = now;
+            showToast('安全極限：已接近三爪夾頭！', 'rose');
+            audio.beep(320, 0.16);
+            triggerHaptic([60, 40, 60]);
+          }
+        }
+
+        // Check collision / cutting across the swept path
+        const toolSpec = TOOLS[state.tool];
+        const halfW = toolSpec.widthMm / 2;
+        const toolRadius = nextX / 2;
+
+        // Convert Z coordinate (-100..0) to slice index (0..SLICES-1)
+        // Z = -100 -> slice 0, Z = 0 -> slice SLICES-1
+        const zMin = Math.min(prevZ, nextZ) - halfW;
+        const zMax = Math.max(prevZ, nextZ) + halfW;
+
+        const startIdx = Math.max(0, Math.floor((zMin + WORKPIECE_LENGTH) / SLICE_MM));
+        const endIdx = Math.min(SLICES - 1, Math.ceil((zMax + WORKPIECE_LENGTH) / SLICE_MM));
+
+        let touched = false;
+        let maxRemoved = 0;
+
+        for (let i = startIdx; i <= endIdx; i++) {
+          const sliceZ = -WORKPIECE_LENGTH + (i + 0.5) * SLICE_MM;
+          const distFromTip = Math.abs(sliceZ - nextZ);
+
+          // Effective tool radius profile at this slice
+          let effectiveR = toolRadius;
+          if (toolSpec.profile === 'chamfer') {
+            effectiveR = toolRadius + distFromTip; // 45-degree cone
+          } else if (toolSpec.profile === 'round') {
+            const R = 3.0;
+            if (distFromTip < R) {
+              effectiveR = toolRadius + (R - Math.sqrt(R * R - distFromTip * distFromTip));
+            } else {
+              continue;
+            }
+          } else if (toolSpec.profile === 'turning') {
+            if (sliceZ < nextZ - 0.25 || sliceZ > nextZ + 1.4) continue;
+            if (sliceZ > nextZ) {
+              effectiveR = toolRadius + (sliceZ - nextZ) * 0.577;
+            }
+          } else if (toolSpec.profile === 'grooving') {
+            if (distFromTip > halfW) continue;
+          }
+
+          if (state.radii[i] > effectiveR + 0.005) {
+            touched = true;
+            const depth = state.radii[i] - effectiveR;
+            if (depth > maxRemoved) maxRemoved = depth;
+          }
+        }
+
+        if (touched && !state.spindleOn) {
+          // Crash protection when spindle is off
+          state.autoFeed = false;
+          const now = performance.now();
+          if (now - state.lastCrashTime > 900) {
+            state.lastCrashTime = now;
+            showToast('撞刀保護！請先啟動主軸再進刀', 'rose');
+            audio.beep(220, 0.22);
+            triggerHaptic([70, 40, 70]);
+          }
+          return;
+        }
+
+        // Track handwheel / feed velocity (mm/s) for surface roughness Ra
+        const nowMove = performance.now();
+        const dtMove = Math.max(0.012, Math.min(0.25, (nowMove - state.lastMoveTime) / 1000));
+        state.lastMoveTime = nowMove;
+        const moveDist = Math.hypot(nextZ - prevZ, (nextX - prevX) * 0.5);
+        const instFeedSpeed = moveDist / dtMove; // mm/s
+        state.feedSpeedSmoothed = state.feedSpeedSmoothed * 0.55 + instFeedSpeed * 0.45;
+
+        // Calculate realistic cutting resistance from depth of cut (ap = maxRemoved), material & tool
+        if (touched && state.spindleOn) {
+          const mat = MATERIALS[state.material];
+          const matKc = state.material === 'steel' ? 1.45 : state.material === 'brass' ? 0.95 : 0.72;
+          const toolResist = state.tool === 'grooving' ? 1.35 : state.tool === 'round' ? 1.15 : state.tool === 'chamfer' ? 1.1 : 1.0;
+          const coolantResist = state.coolantOn ? 0.85 : 1.0;
+          const rpmTorqueFactor = 1 + state.rpmIndex * 0.08;
+
+          // Normalized cutting load (1.0 = heavy safe limit, >= 1.35 = overload stall)
+          const instantLoad = (maxRemoved / 2.6) * matKc * toolResist * coolantResist * rpmTorqueFactor;
+          const cuttingForceN = Math.round(maxRemoved * 380 * matKc * toolResist * coolantResist);
+
+          // Overload / stall protection when trying to take an excessively deep cut at once
+          if (instantLoad >= 1.35) {
+            state.cuttingLoad = 1.0;
+            state.cuttingForceN = cuttingForceN;
+            state.rpmDroop = 0.30;
+            state.autoFeed = false;
+            if (nowMove - state.lastCrashTime > 900) {
+              state.lastCrashTime = nowMove;
+              showToast(`切削阻力過載 (${cuttingForceN} N)！請退刀並減小進刀深度`, 'rose');
+              audio.beep(260, 0.18);
+              triggerHaptic([75, 35, 75]);
+            }
+            updateUI();
+            return;
+          }
+
+          // Mechanical feed resistance: deeper cuts physically damp handwheel & auto-feed travel
+          const resistanceDamp = 1 / (1 + instantLoad * 1.55);
+          nextZ = Math.max(-WORKPIECE_LENGTH + 2.0, Math.min(18.0, prevZ + (nextZ - prevZ) * resistanceDamp));
+          nextX = Math.max(2.0, Math.min(62.0, prevX + (nextX - prevX) * resistanceDamp));
+
+          state.toolZ = nextZ;
+          state.toolXDiam = nextX;
+          state.cuttingLoad = Math.min(1.0, state.cuttingLoad * 0.35 + instantLoad * 0.65);
+          state.cuttingForceN = cuttingForceN;
+          state.rpmDroop = Math.min(0.24, state.cuttingLoad * 0.18);
+
+          const effectiveRpm = RPM_STEPS[state.rpmIndex] * (1 - state.rpmDroop);
+          const revPerSec = effectiveRpm / 60;
+          // Actual damped feed speed drives theoretical roughness Ra
+          const dampedFeedSpeed = state.feedSpeedSmoothed * resistanceDamp;
+          const feedPerRev = dampedFeedSpeed / Math.max(1, revPerSec);
+          const noseFactor = state.tool === 'round' ? 0.55 : state.tool === 'turning' ? 1.0 : 1.25;
+          const matFactor = state.material === 'aluminum' ? 0.85 : state.material === 'brass' ? 0.9 : 1.15;
+          const coolantFactor = state.coolantOn ? 0.8 : 1.0;
+          const docPenalty = maxRemoved > mat.maxSafeDoc ? 1.65 : (1 + maxRemoved * 0.14);
+
+          // Map realistic workshop Ra from ~0.4 μm (mirror/slow) up to ~25 μm (coarse/fast)
+          const computedRa = Math.max(
+            0.4,
+            Math.min(25.0, (0.45 + Math.pow(feedPerRev * 2.1, 1.55) * 3.8) * noseFactor * matFactor * coolantFactor * docPenalty)
+          );
+          state.currentRa = computedRa;
+
+          // Haptic & audio load intensity scaled by cutting resistance
+          const overhang = Math.max(0.25, (nextZ + WORKPIECE_LENGTH) / WORKPIECE_LENGTH);
+          const rawVib = (0.35 + state.cuttingLoad * 2.8) * (0.7 + overhang * 0.5);
+          state.vibAmp = Math.min(4.2, rawVib);
+
+          // Tactile phone vibration scaled by cutting resistance (light finish vs heavy roughing)
+          if (nowMove - state.lastHapticTime > 65) {
+            state.lastHapticTime = nowMove;
+            if (state.cuttingLoad > 0.78) {
+              triggerHaptic([35, 18, 35]);
+            } else {
+              const pulseMs = Math.min(32, Math.max(10, Math.round(10 + state.cuttingLoad * 24)));
+              triggerHaptic(pulseMs);
+            }
+          }
+
+          if (maxRemoved > mat.maxSafeDoc) {
+            if (nowMove - state.lastCrashTime > 1200) {
+              state.lastCrashTime = nowMove;
+              showToast('切深偏大、阻力顯著上升！建議分段進刀', 'amber');
+              audio.beep(520, 0.09);
+            }
+          }
+
+          // Recompute slice bounds for the resistance-damped final tool position
+          const finalRadius = nextX / 2;
+          const finalZMin = Math.min(prevZ, nextZ) - halfW;
+          const finalZMax = Math.max(prevZ, nextZ) + halfW;
+          const fStartIdx = Math.max(0, Math.floor((finalZMin + WORKPIECE_LENGTH) / SLICE_MM));
+          const fEndIdx = Math.min(SLICES - 1, Math.ceil((finalZMax + WORKPIECE_LENGTH) / SLICE_MM));
+
+          for (let i = fStartIdx; i <= fEndIdx; i++) {
+            const sliceZ = -WORKPIECE_LENGTH + (i + 0.5) * SLICE_MM;
+            const distFromTip = Math.abs(sliceZ - nextZ);
+
+            let effectiveR = finalRadius;
+            if (toolSpec.profile === 'chamfer') {
+              effectiveR = finalRadius + distFromTip;
+            } else if (toolSpec.profile === 'round') {
+              const R = 3.0;
+              if (distFromTip < R) {
+                effectiveR = finalRadius + (R - Math.sqrt(R * R - distFromTip * distFromTip));
+              } else {
+                continue;
+              }
+            } else if (toolSpec.profile === 'turning') {
+              if (sliceZ < nextZ - 0.25 || sliceZ > nextZ + 1.4) continue;
+              if (sliceZ > nextZ) {
+                effectiveR = finalRadius + (sliceZ - nextZ) * 0.577;
+              }
+            } else if (toolSpec.profile === 'grooving') {
+              if (distFromTip > halfW) continue;
+            }
+
+            if (state.radii[i] > effectiveR) {
+              state.radii[i] = Math.max(1.0, effectiveR);
+              state.roughness[i] = 1.0;
+              state.surfaceRa[i] = computedRa;
+
+              // Thermal physics: heavy dry cutting heats steel/brass and leaves blue-violet temper tint
+              const matHeatGain = state.material === 'steel' ? 1.0 : state.material === 'brass' ? 0.55 : 0.28;
+              const speedHeat = 0.6 + (RPM_STEPS[state.rpmIndex] / 1200) * 0.65;
+              const coolMult = state.coolantOn ? 0.16 : 1.0;
+              const deltaHeat = Math.min(0.65, (0.14 + state.cuttingLoad * 0.55) * matHeatGain * speedHeat * coolMult);
+              state.sliceHeat[i] = Math.min(1.0, state.sliceHeat[i] + deltaHeat);
+              state.toolHeat = Math.min(1.0, state.toolHeat + deltaHeat * 0.75);
+
+              if (!state.coolantOn && state.sliceHeat[i] > 0.42 && state.material !== 'aluminum') {
+                const tintAdd = (state.sliceHeat[i] - 0.42) * (state.material === 'steel' ? 1.45 : 0.75);
+                state.sliceTemper[i] = Math.min(1.0, Math.max(state.sliceTemper[i], tintAdd));
+              } else if (state.coolantOn) {
+                // Fresh cooled finishing pass strips away old oxidized surface tint
+                state.sliceTemper[i] = Math.max(0, state.sliceTemper[i] - 0.45);
+              }
+            }
+          }
+
+          state.isCutting = true;
+          state.cutIntensity = Math.min(1.5, state.cuttingLoad * 1.25);
+          spawnChips(maxRemoved);
+
+          // Real-time irreversible overcut alert in blueprint modes
+          const activeBp = getActiveBlueprint();
+          if (activeBp.targetFn && nowMove - state.lastOvercutToastTime > 2200) {
+            const curDist = -nextZ;
+            if (curDist >= 2 && curDist <= WORKPIECE_LENGTH - 4) {
+              const targetD = activeBp.targetFn(curDist);
+              const overcutMm = targetD - nextX;
+              if (overcutMm > activeBp.tolerance) {
+                state.lastOvercutToastTime = nowMove;
+                showToast(`過切報廢 −${overcutMm.toFixed(2)}mm（${formatHumanScale(overcutMm)}），金屬車掉就救不回來！`, 'rose');
+                audio.beep(240, 0.16);
+                triggerHaptic([55, 30, 55]);
+              }
+            }
+          }
+
+          checkTutorialProgress();
+        } else {
+          state.toolZ = nextZ;
+          state.toolXDiam = nextX;
+          state.isCutting = false;
+          state.cutIntensity = 0;
+        }
+
+        updateUI();
+      }
+
+      function spawnChips(intensity) {
+        const mat = MATERIALS[state.material];
+        const count = Math.min(8, Math.max(2, Math.ceil(intensity * 4.5)));
+        const hotDry = !state.coolantOn && state.toolHeat > 0.38;
+
+        for (let k = 0; k < count; k++) {
+          const isSpark = mat.spark && !state.coolantOn && (state.toolHeat > 0.25 || intensity > 0.8) && Math.random() < 0.38;
+          if (isSpark) {
+            state.particles.push({
+              type: 'spark',
+              z: state.toolZ,
+              r: state.toolXDiam / 2,
+              vz: (Math.random() - 0.15) * 68,
+              vr: (Math.random() * 38 + 10),
+              life: 0.75 + Math.random() * 0.25,
+              color: Math.random() < 0.5 ? '#fef08a' : '#fb923c',
+              size: 1.8
+            });
+          } else {
+            // Curled metallic ribbon chip (hot steel turns blue-amber!)
+            let chipCol = mat.chipColor;
+            if (state.material === 'steel') {
+              chipCol = hotDry ? (Math.random() < 0.5 ? '#f97316' : '#818cf8') : '#94a3b8';
+            }
+            state.particles.push({
+              type: 'curl',
+              z: state.toolZ,
+              r: state.toolXDiam / 2,
+              vz: (Math.random() - 0.25) * 36,
+              vr: (Math.random() * 26 + 10),
+              angle: Math.random() * Math.PI * 2,
+              vAngle: (Math.random() - 0.5) * 20,
+              curlR: 2.2 + Math.random() * (state.material === 'brass' ? 1.5 : 3.2),
+              arcSpan: state.material === 'brass' ? (1.2 + Math.random() * 1.1) : (2.6 + Math.random() * 2.2),
+              life: 1.0,
+              color: chipCol,
+              size: 1.4 + Math.random() * 0.9
+            });
+          }
+        }
+
+        // Coolant mist / steam puffs when coolant hits hot cutting zone
+        if (state.coolantOn && (state.toolHeat > 0.15 || Math.random() < 0.45)) {
+          for (let s = 0; s < 2; s++) {
+            state.particles.push({
+              type: 'steam',
+              z: state.toolZ + (Math.random() - 0.5) * 2,
+              r: state.toolXDiam / 2,
+              vz: (Math.random() - 0.5) * 14,
+              vr: -(14 + Math.random() * 16), // rises upward
+              life: 0.9,
+              color: '#e0f2fe',
+              size: 4 + Math.random() * 4
+            });
+          }
+        }
+
+        if (state.particles.length > 120) {
+          state.particles.splice(0, state.particles.length - 120);
+        }
+      }
+
+      // ============================================================
+      // 7. CANVAS RENDERING (2.5D Shaded Turning + Caliper + Ghost)
+      // ============================================================
+      let layout = { width: 600, height: 260, chuckX: 72, scaleX: 3.5, scaleY: 3.5, centerY: 115 };
+
+      function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const w = rect.width;
+        const h = rect.height;
+        const chuckWidth = Math.max(52, Math.min(82, w * 0.14));
+        const rightMargin = Math.max(46, w * 0.12);
+        const usableW = Math.max(120, w - chuckWidth - rightMargin);
+        const scaleX = usableW / WORKPIECE_LENGTH; // px per mm along Z
+        const scaleY = Math.min(scaleX, (h * 0.23) / 24); // leaves generous headroom above workpiece for circular loupe
+
+        layout = {
+          width: w,
+          height: h,
+          chuckX: chuckWidth,
+          scaleX,
+          scaleY,
+          centerY: h * 0.64
+        };
+      }
+
+      function zToPx(z) {
+        return layout.chuckX + (z + WORKPIECE_LENGTH) * layout.scaleX;
+      }
+
+      function pxToSlice(px) {
+        const z = (px - layout.chuckX) / layout.scaleX - WORKPIECE_LENGTH;
+        const idx = Math.round((z + WORKPIECE_LENGTH) / SLICE_MM);
+        return Math.max(0, Math.min(SLICES - 1, idx));
+      }
+
+      function drawLathe() {
+        const { width, height, chuckX, scaleX, scaleY, centerY } = layout;
+        ctx.clearRect(0, 0, width, height);
+
+        // Background workshop grid
+        ctx.fillStyle = '#0b0f17';
+        ctx.fillRect(0, 0, width, height);
+
+        ctx.strokeStyle = 'rgba(51, 65, 85, 0.25)';
+        ctx.lineWidth = 1;
+        const gridStep = 10 * scaleX;
+        for (let x = chuckX; x < width; x += gridStep) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, height);
+          ctx.stroke();
+        }
+        // Centerline (spindle axis)
+        ctx.save();
+        ctx.setLineDash([8, 4, 2, 4]);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+        ctx.beginPath();
+        ctx.moveTo(0, centerY);
+        ctx.lineTo(width, centerY);
+        ctx.stroke();
+        ctx.restore();
+
+        // 1. Draw 3-Jaw Chuck (rotating)
+        drawChuck(chuckX, centerY, scaleY);
+
+        // 2. Draw Workpiece (2.5D cylindrical shading per slice with feed-rate surface roughness)
+        const mat = MATERIALS[state.material];
+        const sliceW = Math.max(1.2, SLICE_MM * scaleX + 0.45);
+        const spinShimmer = state.spindleOn ? Math.sin(state.chuckAngle * 3) * 0.08 : 0;
+
+        for (let i = 0; i < SLICES; i++) {
+          const rMm = state.radii[i];
+          const ra = state.surfaceRa[i]; // -1 = raw uncut, 0.4 = mirror, 25 = very rough
+          const isCut = ra >= 0;
+          const roughNorm = isCut ? Math.min(1, Math.max(0, (ra - 0.6) / 14.0)) : 0;
+
+          // Subtle feed-groove micro-texture on rough surfaces (no visual wobble)
+          const grooveRipple = isCut && roughNorm > 0.25 ? Math.sin(i * 2.2) * roughNorm * 0.55 : 0;
+          const rPx = rMm * scaleY + grooveRipple;
+          const x = chuckX + i * SLICE_MM * scaleX;
+          const sliceY = centerY;
+
+          const grad = ctx.createLinearGradient(0, sliceY - rPx, 0, sliceY + rPx);
+          grad.addColorStop(0.0, mat.dark);
+          grad.addColorStop(0.22 + spinShimmer * 0.3, isCut ? mat.cutLight : mat.light);
+          grad.addColorStop(0.45, isCut ? mat.cutMid : mat.mid);
+          grad.addColorStop(0.78, mat.dark);
+          grad.addColorStop(1.0, '#0f172a');
+
+          ctx.fillStyle = grad;
+          ctx.fillRect(x, sliceY - rPx, sliceW, rPx * 2);
+
+          if (isCut) {
+            if (roughNorm < 0.16) {
+              // Fine/mirror finish: crisp bright specular sheen band
+              ctx.fillStyle = `rgba(255, 255, 255, ${(0.22 * (1 - roughNorm / 0.16)).toFixed(3)})`;
+              ctx.fillRect(x, sliceY - rPx * 0.62, sliceW, rPx * 0.22);
+            } else {
+              // Medium-to-coarse finish: visible vertical tool-feed marks & matte scattering
+              const ridgeWave = Math.sin(i * (roughNorm > 0.55 ? 1.8 : 2.9));
+              if (ridgeWave > 0.15) {
+                ctx.fillStyle = `rgba(15, 23, 42, ${(roughNorm * 0.42).toFixed(3)})`;
+                ctx.fillRect(x, sliceY - rPx, sliceW, rPx * 2);
+              } else if (ridgeWave < -0.35) {
+                ctx.fillStyle = `rgba(255, 255, 255, ${(roughNorm * 0.16).toFixed(3)})`;
+                ctx.fillRect(x, sliceY - rPx, sliceW, rPx * 2);
+              }
+            }
+
+            // Permanent thermal oxidation / temper discoloration (straw-amber -> violet-blue)
+            const temper = state.sliceTemper[i];
+            if (temper > 0.04) {
+              const tGrad = ctx.createLinearGradient(0, sliceY - rPx, 0, sliceY + rPx);
+              const a1 = (temper * 0.42).toFixed(3);
+              const a2 = (temper * 0.52).toFixed(3);
+              tGrad.addColorStop(0.0, `rgba(30, 58, 138, ${a1})`);
+              tGrad.addColorStop(0.32, `rgba(139, 92, 246, ${a2})`);
+              tGrad.addColorStop(0.55, `rgba(217, 119, 6, ${a1})`);
+              tGrad.addColorStop(1.0, `rgba(30, 41, 59, ${a1})`);
+              ctx.fillStyle = tGrad;
+              ctx.fillRect(x, sliceY - rPx, sliceW, rPx * 2);
+            }
+
+            // Live incandescent heat glow while freshly cut and hot
+            const heat = state.sliceHeat[i];
+            if (heat > 0.12) {
+              ctx.fillStyle = `rgba(251, 146, 60, ${((heat - 0.12) * 0.55).toFixed(3)})`;
+              ctx.fillRect(x, sliceY - rPx, sliceW, rPx * 2);
+            }
+          }
+        }
+
+        // Crisp highlight line on top & bottom silhouette of workpiece
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let i = 0; i < SLICES; i++) {
+          const x = chuckX + i * SLICE_MM * scaleX;
+          const y = centerY - state.radii[i] * scaleY;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Subtle horizontal spin streaks when spindle is running
+        if (state.spindleOn) {
+          ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+          ctx.lineWidth = 1;
+          for (let s = 0; s < 3; s++) {
+            const offset = ((state.chuckAngle * 18 + s * 23) % 100) / 100;
+            const yOff = (offset * 1.4 - 0.7) * (state.stockDiam * 0.35) * scaleY;
+            ctx.beginPath();
+            ctx.moveTo(chuckX + 4, centerY + yOff);
+            ctx.lineTo(chuckX + WORKPIECE_LENGTH * scaleX - 4, centerY + yOff);
+            ctx.stroke();
+          }
+        }
+
+        // 3. Draw Blueprint Ghost Profile Overlay (if active)
+        const bp = getActiveBlueprint();
+        if (bp.targetFn && state.showGhost) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([5, 3]);
+
+          // Top silhouette
+          ctx.beginPath();
+          for (let i = 0; i < SLICES; i++) {
+            const dist = WORKPIECE_LENGTH - (i + 0.5) * SLICE_MM;
+            const targetR = bp.targetFn(dist) / 2;
+            const x = chuckX + i * SLICE_MM * scaleX;
+            const y = centerY - targetR * scaleY;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+
+          // Bottom silhouette
+          ctx.beginPath();
+          for (let i = 0; i < SLICES; i++) {
+            const dist = WORKPIECE_LENGTH - (i + 0.5) * SLICE_MM;
+            const targetR = bp.targetFn(dist) / 2;
+            const x = chuckX + i * SLICE_MM * scaleX;
+            const y = centerY + targetR * scaleY;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 4. Draw Coolant Stream (if active)
+        const tipX = zToPx(state.toolZ);
+        const tipY = centerY + (state.toolXDiam / 2) * scaleY;
+        if (state.coolantOn) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(tipX + 24, 10);
+          ctx.quadraticCurveTo(tipX + 8, tipY * 0.5, tipX, tipY - 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 5. Draw Cutting Tool & Tool Post
+        drawCuttingTool(tipX, tipY, scaleX);
+
+        // 6. Draw Curled Metal Chips, Spark Streaks & Coolant Steam
+        for (let i = 0; i < state.particles.length; i++) {
+          const p = state.particles[i];
+          const px = zToPx(p.z);
+          const py = centerY + p.r * scaleY;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life);
+          if (p.type === 'spark') {
+            ctx.strokeStyle = p.color;
+            ctx.lineWidth = p.size;
+            ctx.shadowColor = '#f59e0b';
+            ctx.shadowBlur = 6;
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(px - p.vz * 0.12, py - p.vr * 0.12);
+            ctx.stroke();
+          } else if (p.type === 'steam') {
+            const puffR = p.size * (1.7 - p.life * 0.8);
+            ctx.fillStyle = `rgba(224, 242, 254, ${(p.life * 0.35).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(px, py, puffR, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // Curled spiral metal chip
+            ctx.translate(px, py);
+            ctx.rotate(p.angle || 0);
+            ctx.strokeStyle = p.color;
+            ctx.lineWidth = p.size;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.arc(0, 0, p.curlR || 3, 0, p.arcSpan || 3.4);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 7. Render high-detail circular 4.5x loupe strictly in the open space ABOVE the workpiece
+        if (state.showLoupe && !state.measureMode) {
+          drawCircularTopLoupe(tipX, tipY);
+        }
+
+        // 8. Draw Vernier Caliper Measurement Overlay (if Measure Mode is active)
+        if (state.measureMode) {
+          drawCaliperOverlay();
+        }
+
+        // 8. Z-axis Ruler along bottom
+        drawRuler(chuckX, height, scaleX);
+      }
+
+      function drawChuck(chuckX, centerY, scaleY) {
+        const bodyH = Math.max(76, (state.stockDiam * 0.85) * scaleY * 2);
+        const topY = centerY - bodyH / 2;
+
+        // Main chuck cylinder body
+        const bodyGrad = ctx.createLinearGradient(0, topY, 0, topY + bodyH);
+        bodyGrad.addColorStop(0, '#1e293b');
+        bodyGrad.addColorStop(0.25, '#64748b');
+        bodyGrad.addColorStop(0.5, '#334155');
+        bodyGrad.addColorStop(0.85, '#1e293b');
+        bodyGrad.addColorStop(1, '#0f172a');
+        ctx.fillStyle = bodyGrad;
+        ctx.fillRect(0, topY, chuckX - 10, bodyH);
+
+        // Rotating jaw marks on chuck body
+        ctx.fillStyle = '#0f172a';
+        for (let j = 0; j < 3; j++) {
+          const ang = state.chuckAngle + (j * Math.PI * 2) / 3;
+          const sinA = Math.sin(ang);
+          const cosA = Math.cos(ang);
+          if (cosA > -0.3) {
+            const jy = centerY + sinA * (bodyH * 0.42);
+            const jh = 10 * Math.max(0.35, cosA);
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(chuckX - 14, jy - jh / 2, 16, jh);
+            ctx.strokeStyle = '#1e293b';
+            ctx.strokeRect(chuckX - 14, jy - jh / 2, 16, jh);
+          }
+        }
+
+        // Chuck face border
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(chuckX - 10, topY);
+        ctx.lineTo(chuckX - 10, topY + bodyH);
+        ctx.stroke();
+      }
+
+      function drawCuttingTool(tipX, tipY, scaleX) {
+        const toolSpec = TOOLS[state.tool];
+        const postH = Math.max(40, layout.height - tipY);
+
+        ctx.save();
+        // Tool shank (steel bar coming from bottom)
+        const shankGrad = ctx.createLinearGradient(tipX - 10, tipY + 12, tipX + 24, tipY + 12);
+        shankGrad.addColorStop(0, '#334155');
+        shankGrad.addColorStop(0.5, '#64748b');
+        shankGrad.addColorStop(1, '#1e293b');
+        ctx.fillStyle = shankGrad;
+        if (toolSpec.profile === 'turning') {
+          // Right-hand indexable tool holder seated behind the vertical left edge
+          ctx.beginPath();
+          ctx.moveTo(tipX + 1, tipY + 12);
+          ctx.lineTo(tipX + 22, tipY + 6);
+          ctx.lineTo(tipX + 22, tipY + postH);
+          ctx.lineTo(tipX + 1, tipY + postH);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        } else {
+          ctx.fillRect(tipX - 8, tipY + 12, 22, postH);
+        }
+
+        // Carbide Insert Tip
+        ctx.fillStyle = toolSpec.color;
+        ctx.strokeStyle = '#fef3c7';
+        ctx.lineWidth = 1.2;
+
+        ctx.beginPath();
+        if (toolSpec.profile === 'turning') {
+          // Triangular indexable carbide insert: left edge strictly vertical
+          ctx.moveTo(tipX, tipY);
+          ctx.lineTo(tipX, tipY + 18);
+          ctx.lineTo(tipX + 15.6, tipY + 9);
+          ctx.closePath();
+        } else if (toolSpec.profile === 'grooving') {
+          const halfPx = (toolSpec.widthMm / 2) * scaleX;
+          ctx.rect(tipX - halfPx, tipY, halfPx * 2, 15);
+        } else if (toolSpec.profile === 'chamfer') {
+          ctx.moveTo(tipX, tipY);
+          ctx.lineTo(tipX - 12, tipY + 14);
+          ctx.lineTo(tipX + 12, tipY + 14);
+          ctx.closePath();
+        } else {
+          // Round nose
+          const rPx = Math.max(5, 2.2 * scaleX);
+          ctx.arc(tipX, tipY + rPx, rPx, Math.PI, 0, false);
+          ctx.lineTo(tipX + rPx, tipY + 15);
+          ctx.lineTo(tipX - rPx, tipY + 15);
+          ctx.closePath();
+        }
+        ctx.fill();
+        ctx.stroke();
+
+        // Center clamping screw hole for triangular indexable insert
+        if (toolSpec.profile === 'turning') {
+          ctx.fillStyle = '#1e293b';
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(tipX + 5.2, tipY + 9, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Glowing thermal cutting point indicator (scales with live toolHeat)
+        if ((state.isCutting && state.spindleOn) || state.toolHeat > 0.15) {
+          const glowA = Math.min(0.95, 0.35 + state.toolHeat * 0.6);
+          const glowR = 4 + state.toolHeat * 5.5;
+          const g = ctx.createRadialGradient(tipX, tipY, 0.5, tipX, tipY, glowR);
+          g.addColorStop(0, `rgba(254, 240, 138, ${glowA.toFixed(2)})`);
+          g.addColorStop(0.5, `rgba(249, 115, 22, ${(glowA * 0.75).toFixed(2)})`);
+          g.addColorStop(1, 'rgba(249, 115, 22, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(tipX, tipY, glowR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // High-detail circular 4.5x loupe positioned strictly in the open headroom ABOVE the workpiece (never blocks workpiece)
+      function drawCircularTopLoupe(tipX, tipY) {
+        const { width, chuckX, scaleX, scaleY, centerY } = layout;
+        const workpieceTopY = centerY - (state.stockDiam / 2) * scaleY;
+        const topSafeY = 34; // strictly below top status pills & buttons
+        const availH = workpieceTopY - topSafeY - 8;
+        if (availH < 44) return;
+
+        const r = Math.max(24, Math.min(46, Math.floor(availH / 2)));
+        const cy = topSafeY + (availH / 2);
+        // Position smoothly above the tool tip, clamped safely inside the viewport above the workpiece
+        const cx = Math.max(chuckX + r + 14, Math.min(width - r - 14, tipX));
+
+        const pxPerMm = 14.5;
+        const focusZ = state.toolZ;
+        const focusR = state.toolXDiam / 2;
+        const tipLx = cx;
+        const tipLy = cy + r * 0.12;
+
+        // Subtle optical leader line from circle bottom rim down to tool tip (drawn behind circle)
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + r);
+        ctx.lineTo(tipX, tipY);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.save();
+        // Lens drop shadow & dark optical interior
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = '#070b12';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Clip everything to the circular lens
+        ctx.beginPath();
+        ctx.arc(cx, cy, r - 1.5, 0, Math.PI * 2);
+        ctx.clip();
+
+        // 0.5 mm fine optical reticle grid
+        const gridStep = 0.5 * pxPerMm;
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.13)';
+        ctx.lineWidth = 1;
+        const zOff = (focusZ * pxPerMm) % gridStep;
+        for (let gx = cx - r - zOff; gx < cx + r + gridStep; gx += gridStep) {
+          ctx.beginPath(); ctx.moveTo(gx, cy - r); ctx.lineTo(gx, cy + r); ctx.stroke();
+        }
+        const rOff = (focusR * pxPerMm) % gridStep;
+        for (let gy = cy - r - rOff; gy < cy + r + gridStep; gy += gridStep) {
+          ctx.beginPath(); ctx.moveTo(cx - r, gy); ctx.lineTo(cx + r, gy); ctx.stroke();
+        }
+
+        const wzToLx = (z) => tipLx + (z - focusZ) * pxPerMm;
+        const wrToLy = (rad) => tipLy + (rad - focusR) * pxPerMm;
+
+        const zLeft = focusZ - (r / pxPerMm) - 1.5;
+        const zRight = focusZ + (r / pxPerMm) + 1.5;
+        const sMin = Math.max(0, Math.floor((zLeft + WORKPIECE_LENGTH) / SLICE_MM));
+        const sMax = Math.min(SLICES - 1, Math.ceil((zRight + WORKPIECE_LENGTH) / SLICE_MM));
+
+        const mat = MATERIALS[state.material];
+        const sliceW = SLICE_MM * pxPerMm + 0.6;
+        const spinShimmer = state.spindleOn ? Math.sin(state.chuckAngle * 3) * 0.08 : 0;
+
+        // Draw magnified workpiece slices with full irregular surface roughness, feed grooves, gradients & heat tint
+        const edgePoints = [];
+        for (let i = sMin; i <= sMax; i++) {
+          const sliceZ = -WORKPIECE_LENGTH + i * SLICE_MM;
+          const x = wzToLx(sliceZ);
+          const rMm = state.radii[i];
+          const ra = state.surfaceRa[i];
+          const isCut = ra >= 0;
+          const roughNorm = isCut ? Math.min(1, Math.max(0, (ra - 0.6) / 14.0)) : 0;
+
+          const microIrregMm = isCut
+            ? (Math.sin(i * 2.2) * roughNorm * 0.14 + Math.cos(i * 5.1) * roughNorm * 0.06)
+            : (Math.sin(i * 1.7) * 0.03);
+          const bottomY = wrToLy(rMm + microIrregMm);
+          edgePoints.push({ x, y: bottomY });
+
+          if (bottomY > cy - r) {
+            const topY = Math.max(cy - r - 40, bottomY - rMm * 2 * pxPerMm);
+            const grad = ctx.createLinearGradient(0, topY, 0, bottomY);
+            grad.addColorStop(0.0, mat.dark);
+            grad.addColorStop(0.45 + spinShimmer * 0.2, isCut ? mat.cutLight : mat.light);
+            grad.addColorStop(0.76, isCut ? mat.cutMid : mat.mid);
+            grad.addColorStop(0.94, mat.dark);
+            grad.addColorStop(1.0, '#0f172a');
+            ctx.fillStyle = grad;
+            ctx.fillRect(x, cy - r, sliceW, bottomY - (cy - r));
+
+            if (isCut) {
+              if (roughNorm < 0.16) {
+                ctx.fillStyle = `rgba(255, 255, 255, ${(0.24 * (1 - roughNorm / 0.16)).toFixed(3)})`;
+                ctx.fillRect(x, Math.max(cy - r, bottomY - 16), sliceW, 7);
+              } else {
+                const ridgeWave = Math.sin(i * (roughNorm > 0.55 ? 1.8 : 2.9));
+                if (ridgeWave > 0.1) {
+                  ctx.fillStyle = `rgba(15, 23, 42, ${(roughNorm * 0.45).toFixed(3)})`;
+                  ctx.fillRect(x, cy - r, sliceW, bottomY - (cy - r));
+                } else if (ridgeWave < -0.3) {
+                  ctx.fillStyle = `rgba(255, 255, 255, ${(roughNorm * 0.2).toFixed(3)})`;
+                  ctx.fillRect(x, cy - r, sliceW, bottomY - (cy - r));
+                }
+              }
+
+              const temper = state.sliceTemper[i];
+              if (temper > 0.04) {
+                const tGrad = ctx.createLinearGradient(0, cy - r, 0, bottomY);
+                const a1 = (temper * 0.45).toFixed(3);
+                const a2 = (temper * 0.58).toFixed(3);
+                tGrad.addColorStop(0.0, `rgba(30, 58, 138, ${a1})`);
+                tGrad.addColorStop(0.55, `rgba(139, 92, 246, ${a2})`);
+                tGrad.addColorStop(0.85, `rgba(217, 119, 6, ${a1})`);
+                tGrad.addColorStop(1.0, `rgba(30, 41, 59, ${a1})`);
+                ctx.fillStyle = tGrad;
+                ctx.fillRect(x, cy - r, sliceW, bottomY - (cy - r));
+              }
+
+              const heat = state.sliceHeat[i];
+              if (heat > 0.12) {
+                ctx.fillStyle = `rgba(251, 146, 60, ${((heat - 0.12) * 0.6).toFixed(3)})`;
+                ctx.fillRect(x, Math.max(cy - r, bottomY - 20), sliceW, 20);
+              }
+            }
+          }
+        }
+
+        // Crisp high-contrast irregular silhouette edge
+        if (edgePoints.length > 1) {
+          ctx.strokeStyle = 'rgba(248, 250, 252, 0.88)';
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          for (let k = 0; k < edgePoints.length; k++) {
+            if (k === 0) ctx.moveTo(edgePoints[k].x, edgePoints[k].y);
+            else ctx.lineTo(edgePoints[k].x, edgePoints[k].y);
+          }
+          ctx.stroke();
+        }
+
+        // Magnified Blueprint Target Dashed Line
+        const bp = getActiveBlueprint();
+        if (bp.targetFn && state.showGhost) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(34, 211, 238, 0.95)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([5, 3]);
+          ctx.beginPath();
+          for (let i = sMin; i <= sMax; i++) {
+            const dist = WORKPIECE_LENGTH - (i + 0.5) * SLICE_MM;
+            const targetR = bp.targetFn(dist) / 2;
+            const x = wzToLx(-WORKPIECE_LENGTH + (i + 0.5) * SLICE_MM);
+            const y = wrToLy(targetR);
+            if (i === sMin) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Magnified Coolant Stream
+        if (state.coolantOn) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.moveTo(tipLx + 35, cy - r);
+          ctx.quadraticCurveTo(tipLx + 14, tipLy - 16, tipLx, tipLy - 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Magnified Cutting Tool Insert
+        const toolSpec = TOOLS[state.tool];
+        ctx.fillStyle = '#334155';
+        if (toolSpec.profile === 'turning') {
+          ctx.beginPath();
+          ctx.moveTo(tipLx + 2, tipLy + 15);
+          ctx.lineTo(tipLx + 44, tipLy + 6);
+          ctx.lineTo(tipLx + 44, cy + r + 10);
+          ctx.lineTo(tipLx + 2, cy + r + 10);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillRect(tipLx - 16, tipLy + 18, 36, r + 20);
+        }
+
+        ctx.fillStyle = toolSpec.color;
+        ctx.strokeStyle = '#fef3c7';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        if (toolSpec.profile === 'turning') {
+          ctx.moveTo(tipLx, tipLy);
+          ctx.lineTo(tipLx, tipLy + 32);
+          ctx.lineTo(tipLx + 28, tipLy + 16);
+          ctx.closePath();
+        } else if (toolSpec.profile === 'grooving') {
+          const halfPx = (toolSpec.widthMm / 2) * pxPerMm;
+          ctx.rect(tipLx - halfPx, tipLy, halfPx * 2, 30);
+        } else if (toolSpec.profile === 'chamfer') {
+          ctx.moveTo(tipLx, tipLy);
+          ctx.lineTo(tipLx - 24, tipLy + 24);
+          ctx.lineTo(tipLx + 24, tipLy + 24);
+          ctx.closePath();
+        } else {
+          const rPx = 3.0 * pxPerMm * 0.52;
+          ctx.arc(tipLx, tipLy + rPx, rPx, Math.PI, 0, false);
+          ctx.lineTo(tipLx + rPx, tipLy + 30);
+          ctx.lineTo(tipLx - rPx, tipLy + 30);
+          ctx.closePath();
+        }
+        ctx.fill();
+        ctx.stroke();
+
+        if (toolSpec.profile === 'turning') {
+          ctx.fillStyle = '#1e293b';
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(tipLx + 9.5, tipLy + 16, 4.0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Magnified hot cutting glow & curled chips/sparks
+        if ((state.isCutting && state.spindleOn) || state.toolHeat > 0.15) {
+          const glowA = Math.min(0.95, 0.4 + state.toolHeat * 0.55);
+          const g = ctx.createRadialGradient(tipLx, tipLy, 1, tipLx, tipLy, 12);
+          g.addColorStop(0, `rgba(254, 240, 138, ${glowA.toFixed(2)})`);
+          g.addColorStop(0.5, `rgba(249, 115, 22, ${(glowA * 0.75).toFixed(2)})`);
+          g.addColorStop(1, 'rgba(249, 115, 22, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(tipLx, tipLy, 12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        for (let i = 0; i < state.particles.length; i++) {
+          const p = state.particles[i];
+          const px = wzToLx(p.z);
+          const py = wrToLy(p.r);
+          if (Math.hypot(px - cx, py - cy) > r + 10) continue;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life);
+          if (p.type === 'spark') {
+            ctx.strokeStyle = p.color;
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(px - p.vz * 0.22, py - p.vr * 0.22);
+            ctx.stroke();
+          } else if (p.type === 'steam') {
+            ctx.fillStyle = `rgba(224, 242, 254, ${(p.life * 0.3).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(px, py, p.size * 1.6, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.translate(px, py);
+            ctx.rotate(p.angle || 0);
+            ctx.strokeStyle = p.color;
+            ctx.lineWidth = p.size * 1.3;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.arc(0, 0, (p.curlR || 3) * 1.5, 0, p.arcSpan || 3.4);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Crosshair ticks at tool tip
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(tipLx - 8, tipLy); ctx.lineTo(tipLx - 2.5, tipLy);
+        ctx.moveTo(tipLx + 2.5, tipLy); ctx.lineTo(tipLx + 8, tipLy);
+        ctx.stroke();
+        ctx.restore();
+
+        // Crisp circular bezel ring + side pill readout (positioned to the left of the circle so it never touches the workpiece!)
+        ctx.save();
+        ctx.strokeStyle = state.scale <= 0.05 ? '#34d399' : '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        let loupeLabel = '4.5× 微距';
+        if (bp.targetFn && focusZ <= 2 && focusZ >= -WORKPIECE_LENGTH) {
+          const targetD = bp.targetFn(Math.max(0, -focusZ));
+          const rem = state.toolXDiam - targetD;
+          loupeLabel = `4.5× 餘量 ${rem >= 0 ? '+' : '−'}${Math.abs(rem).toFixed(2)}`;
+        }
+        ctx.font = 'bold 9.5px "JetBrains Mono", monospace';
+        const tw = ctx.measureText(loupeLabel).width + 10;
+        const labelX = (cx - r - tw - 6 > chuckX) ? (cx - r - tw - 6) : (cx + r + 6);
+        const labelY = cy - 8;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(labelX, labelY, tw, 16, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#e0f2fe';
+        ctx.textAlign = 'left';
+        ctx.fillText(loupeLabel, labelX + 5, labelY + 11.5);
+        ctx.restore();
+      }
+
+      function drawCaliperOverlay() {
+        const { chuckX, scaleX, scaleY, centerY } = layout;
+        const idx = state.measureSlice;
+        const rMm = state.radii[idx];
+        const diamMm = rMm * 2;
+        const distFromRight = WORKPIECE_LENGTH - (idx + 0.5) * SLICE_MM;
+        const x = chuckX + (idx + 0.5) * SLICE_MM * scaleX;
+        const topY = centerY - rMm * scaleY;
+        const botY = centerY + rMm * scaleY;
+
+        ctx.save();
+        // Vertical measurement line
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x, topY - 22);
+        ctx.lineTo(x, botY + 22);
+        ctx.stroke();
+
+        // Top & bottom caliper jaws
+        ctx.fillStyle = '#10b981';
+        ctx.fillRect(x - 10, topY - 4, 20, 4);
+        ctx.fillRect(x - 10, botY, 20, 4);
+
+        // Callout readout box (includes surface roughness Ra)
+        const sliceRa = state.surfaceRa[idx];
+        const raStr = sliceRa >= 0 ? `Ra ${sliceRa.toFixed(1)}μm` : '毛胚面';
+        const label = `Ø ${diamMm.toFixed(2)}mm | ${raStr} | Z −${distFromRight.toFixed(1)}`;
+        ctx.font = 'bold 12px "JetBrains Mono", monospace';
+        const tw = ctx.measureText(label).width + 16;
+        const boxX = Math.max(8, Math.min(layout.width - tw - 8, x - tw / 2));
+        const boxY = Math.max(30, topY - 36);
+
+        ctx.fillStyle = 'rgba(6, 78, 59, 0.94)';
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, tw, 24, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ecfdf5';
+        ctx.fillText(label, boxX + 8, boxY + 16);
+        ctx.restore();
+      }
+
+      function drawRuler(chuckX, height, scaleX) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(0, height - 18, layout.width, 18);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, height - 18);
+        ctx.lineTo(layout.width, height - 18);
+        ctx.stroke();
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+
+        for (let z = 0; z >= -WORKPIECE_LENGTH; z -= 20) {
+          const px = zToPx(z);
+          ctx.beginPath();
+          ctx.moveTo(px, height - 18);
+          ctx.lineTo(px, height - 12);
+          ctx.stroke();
+          ctx.fillText(`${z}`, px, height - 3);
+        }
+        ctx.restore();
+      }
+
+      // ============================================================
+      // 8. UI SYNC & ANIMATION LOOP
+      // ============================================================
+      function updateUI() {
+        const bp = getActiveBlueprint();
+        const mat = MATERIALS[state.material];
+        elHeaderSub.textContent = `${bp.title} · ${mat.name} Ø${state.stockDiam}`;
+
+        // DRO values
+        const displayX = state.relativeXMode ? (state.toolXDiam - state.zeroOffsetX) : state.toolXDiam;
+        const displayZ = state.toolZ - state.zeroOffsetZ;
+        elDroX.textContent = displayX.toFixed(2);
+        elDroZ.textContent = displayZ.toFixed(2);
+        elBtnZeroX.textContent = state.relativeXMode ? 'INC' : 'ABS';
+
+        const rpm = RPM_STEPS[state.rpmIndex];
+        elDroRpm.textContent = String(rpm);
+
+        // Cutting speed V = pi * D * N / 1000
+        const currentD = Math.min(state.stockDiam, Math.max(2, state.toolXDiam));
+        const cuttingSpeed = state.spindleOn ? (Math.PI * currentD * rpm) / 1000 : 0;
+        elBadgeSpeed.textContent = `V = ${cuttingSpeed.toFixed(1)} m/min`;
+        if (state.currentRa !== null) {
+          const grade = state.currentRa <= 1.6 ? '鏡面精車' : state.currentRa <= 6.3 ? '標準車削' : '粗車刀痕';
+          elBadgeRa.textContent = `Ra ${state.currentRa.toFixed(1)} μm (${grade})`;
+          elBadgeRa.className = state.currentRa <= 1.6
+            ? 'px-2 py-0.5 rounded-md text-[11px] font-mono-dro bg-emerald-950/90 text-emerald-300 border border-emerald-500/50'
+            : state.currentRa <= 6.3
+              ? 'px-2 py-0.5 rounded-md text-[11px] font-mono-dro bg-slate-900/85 text-cyan-300 border border-cyan-500/40'
+              : 'px-2 py-0.5 rounded-md text-[11px] font-mono-dro bg-amber-950/90 text-amber-300 border border-amber-500/50';
+        } else {
+          elBadgeRa.textContent = 'Ra -- μm';
+          elBadgeRa.className = 'px-2 py-0.5 rounded-md text-[11px] font-mono-dro bg-slate-900/85 text-slate-400 border border-slate-700/70';
+        }
+
+        // Cutting resistance load bar & readout
+        const loadPct = Math.round(Math.min(100, state.cuttingLoad * 100));
+        elLoadText.textContent = state.cuttingLoad > 0.02 ? `阻力 ${loadPct}% (${state.cuttingForceN}N)` : '阻力 0%';
+        elLoadBar.style.width = `${loadPct}%`;
+        elLoadBar.className = loadPct >= 80
+          ? 'block h-full bg-rose-500 transition-all duration-75'
+          : loadPct >= 45
+            ? 'block h-full bg-amber-400 transition-all duration-75'
+            : 'block h-full bg-emerald-400 transition-all duration-75';
+        elBadgeLoad.className = loadPct >= 80
+          ? 'px-2 py-0.5 rounded-md text-[11px] font-mono-dro bg-rose-950/90 text-rose-300 border border-rose-500/60 flex items-center gap-1.5'
+          : loadPct >= 45
+            ? 'px-2 py-0.5 rounded-md text-[11px] font-mono-dro bg-amber-950/90 text-amber-300 border border-amber-500/50 flex items-center gap-1.5'
+            : 'px-2 py-0.5 rounded-md text-[11px] font-mono-dro bg-slate-900/85 text-slate-300 border border-slate-700/70 flex items-center gap-1.5';
+
+        // Spindle visuals (shows realistic RPM droop under heavy cutting resistance)
+        const liveRpm = Math.round(rpm * (1 - state.rpmDroop));
+        if (state.spindleOn) {
+          elBadgeSpindle.textContent = `主軸運轉 ${liveRpm} RPM`;
+          elBadgeSpindle.className = 'px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wide bg-emerald-500/20 text-emerald-300 border border-emerald-500/50';
+          elBtnSpindle.className = 'col-span-2 machined-btn py-2 px-2 rounded-lg font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 bg-rose-600 hover:bg-rose-500 text-white shadow';
+          elSpindleLabel.textContent = '停止主軸';
+          elSpindleDot.className = 'w-2.5 h-2.5 rounded-full bg-white animate-pulse';
+        } else {
+          elBadgeSpindle.textContent = '主軸停止';
+          elBadgeSpindle.className = 'px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wide bg-slate-800/90 text-slate-400 border border-slate-700/80';
+          elBtnSpindle.className = 'col-span-2 machined-btn py-2 px-2 rounded-lg font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white shadow';
+          elSpindleLabel.textContent = '啟動主軸';
+          elSpindleDot.className = 'w-2.5 h-2.5 rounded-full bg-white/80';
+        }
+
+        // Auto-feed
+        elAutofeedStatus.textContent = state.autoFeed ? '運轉中' : '關閉';
+        elAutofeedStatus.className = state.autoFeed ? 'text-[9px] text-cyan-300 font-bold' : 'text-[9px] text-slate-500';
+        elBtnAutofeed.className = state.autoFeed
+          ? 'machined-btn py-2 px-1 rounded-lg text-[11px] font-semibold bg-cyan-500/20 border border-cyan-500 text-cyan-200 flex flex-col items-center justify-center leading-tight'
+          : 'machined-btn py-2 px-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 flex flex-col items-center justify-center leading-tight';
+
+        // Coolant
+        elCoolantStatus.textContent = state.coolantOn ? '噴射中' : '關閉';
+        elCoolantStatus.className = state.coolantOn ? 'text-[9px] text-sky-300 font-bold' : 'text-[9px] text-slate-500';
+        elBtnCoolant.className = state.coolantOn
+          ? 'machined-btn py-2 px-1 rounded-lg text-[11px] font-semibold bg-sky-500/20 border border-sky-500 text-sky-200 flex flex-col items-center justify-center leading-tight'
+          : 'machined-btn py-2 px-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 flex flex-col items-center justify-center leading-tight';
+
+        // Measure Mode
+        elBadgeMeasure.classList.toggle('hidden', !state.measureMode);
+        elMeasureStatus.textContent = state.measureMode ? '量測中' : '待機';
+        elMeasureStatus.className = state.measureMode ? 'text-[9px] text-emerald-300 font-bold' : 'text-[9px] text-slate-500';
+        elBtnMeasure.className = state.measureMode
+          ? 'machined-btn py-2 px-1 rounded-lg text-[11px] font-semibold bg-emerald-500/20 border border-emerald-500 text-emerald-200 flex flex-col items-center justify-center leading-tight'
+          : 'machined-btn py-2 px-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 flex flex-col items-center justify-center leading-tight';
+
+        // Blueprint buttons (keep ghost toggle hidden during simplified tutorial mode)
+        const hasBlueprint = Boolean(bp.targetFn);
+        elBtnToggleGhost.classList.toggle('hidden', !hasBlueprint || state.tutorialActive);
+        elBtnInspect.classList.toggle('hidden', !hasBlueprint);
+        elBtnToggleGhost.textContent = state.showGhost ? '目標輪廓: 開' : '目標輪廓: 關';
+        elBtnToggleLoupe.textContent = state.showLoupe ? '微距鏡: 開' : '微距鏡: 關';
+
+        // Step hint
+        const stepMm = (0.5 * state.scale).toFixed(2);
+        elStepHint.textContent = `單次微調：${stepMm} mm（拖曳手輪可連續旋轉）`;
+
+        // Wheel rotations
+        elWheelZSpokes.setAttribute('transform', `rotate(${state.wheelZDeg.toFixed(1)} 60 60)`);
+        elWheelXSpokes.setAttribute('transform', `rotate(${state.wheelXDeg.toFixed(1)} 60 60)`);
+      }
+
+      let lastTime = performance.now();
+      let animId = null;
+
+      function tick(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        // Spin chuck (bogs down slightly under heavy cutting resistance)
+        if (state.spindleOn) {
+          const rpm = RPM_STEPS[state.rpmIndex] * (1 - state.rpmDroop);
+          state.chuckAngle = (state.chuckAngle + (rpm / 60) * dt * 2.4) % (Math.PI * 2);
+        }
+
+        // Auto-feed Z leftward
+        if (state.autoFeed && state.spindleOn && !state.measureMode) {
+          const feedRate = 4.5 * Math.max(0.2, state.scale); // mm/s
+          const dz = -feedRate * dt;
+          state.wheelZDeg += dz * 24;
+          moveTool(dz, 0);
+        } else {
+          // Decay cutting state when idle
+          if (state.isCutting && !activeJog && !activeWheel) {
+            state.isCutting = false;
+            state.cutIntensity = 0;
+          }
+        }
+
+        // Advance vibration oscillation and smoothly damp when not cutting
+        if (state.isCutting && state.spindleOn) {
+          state.vibPhase += dt * (58 + state.vibAmp * 14);
+        } else {
+          state.vibAmp = Math.max(0, state.vibAmp - dt * 16);
+          state.feedSpeedSmoothed = Math.max(0, state.feedSpeedSmoothed - dt * 25);
+          if (state.cuttingLoad > 0 || state.rpmDroop > 0) {
+            state.cuttingLoad = Math.max(0, state.cuttingLoad - dt * 3.8);
+            state.rpmDroop = Math.max(0, state.rpmDroop - dt * 1.4);
+            if (state.cuttingLoad <= 0.01) state.cuttingForceN = 0;
+            updateUI();
+          }
+        }
+
+        // Cool down live thermal glow (much faster with coolant ON)
+        const coolRate = state.coolantOn ? 1.85 : 0.42;
+        if (state.toolHeat > 0) {
+          state.toolHeat = Math.max(0, state.toolHeat - dt * coolRate);
+        }
+        for (let i = 0; i < SLICES; i++) {
+          if (state.sliceHeat[i] > 0) {
+            state.sliceHeat[i] = Math.max(0, state.sliceHeat[i] - dt * coolRate);
+          }
+        }
+
+        // Update curled chips, spark streaks & coolant steam
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const p = state.particles[i];
+          p.z += p.vz * dt;
+          p.r += p.vr * dt;
+          if (p.type === 'steam') {
+            p.vr *= 0.96;
+            p.life -= dt * 1.5;
+          } else {
+            p.vr += (p.type === 'spark' ? 40 : 72) * dt;
+            if (p.type === 'curl') p.angle += p.vAngle * dt;
+            p.life -= dt * (p.type === 'spark' ? 2.6 : 1.55);
+          }
+          if (p.life <= 0) state.particles.splice(i, 1);
+        }
+
+        audio.update();
+        drawLathe();
+        animId = requestAnimationFrame(tick);
+      }
+
+      // ============================================================
+      // 9. INTERACTIVE ROTARY HANDWHEELS (Pointer / Touch Drag)
+      // ============================================================
+      let activeWheel = null;
+
+      function attachHandwheel(el, axis) {
+        let lastAngle = null;
+
+        function getAngle(clientX, clientY) {
+          const rect = el.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          return Math.atan2(clientY - cy, clientX - cx);
+        }
+
+        el.addEventListener('pointerdown', (e) => {
+          audio.init();
+          el.setPointerCapture(e.pointerId);
+          lastAngle = getAngle(e.clientX, e.clientY);
+          activeWheel = axis;
+          if (state.autoFeed && axis === 'z') {
+            state.autoFeed = false;
+            updateUI();
+          }
+        });
+
+        el.addEventListener('pointermove', (e) => {
+          if (lastAngle === null) return;
+          const ang = getAngle(e.clientX, e.clientY);
+          let delta = ang - lastAngle;
+          if (delta > Math.PI) delta -= Math.PI * 2;
+          if (delta < -Math.PI) delta += Math.PI * 2;
+          lastAngle = ang;
+
+          const degDelta = (delta * 180) / Math.PI;
+          if (axis === 'z') {
+            state.wheelZDeg += degDelta;
+            // Counter-clockwise moves Z left (-) toward chuck, clockwise moves Z right (+)
+            const mm = (delta / (Math.PI * 2)) * 12 * state.scale;
+            moveTool(mm, 0);
+          } else {
+            state.wheelXDeg += degDelta;
+            // Counter-clockwise moves X inward (diameter decreases), clockwise retracts
+            const mmDiam = (delta / (Math.PI * 2)) * 8 * state.scale;
+            moveTool(0, mmDiam);
+          }
+        });
+
+        const endDrag = () => {
+          lastAngle = null;
+          activeWheel = null;
+        };
+        el.addEventListener('pointerup', endDrag);
+        el.addEventListener('pointercancel', endDrag);
+      }
+
+      attachHandwheel(elWheelZ, 'z');
+      attachHandwheel(elWheelX, 'x');
+
+      // ============================================================
+      // 10. JOG BUTTONS (Tap for Precision Step, Hold for Continuous)
+      // ============================================================
+      let activeJog = null;
+      let jogInterval = null;
+
+      function bindJogButton(btnId, dzSign, dxSign) {
+        const btn = document.getElementById(btnId);
+        const stepOnce = () => {
+          audio.init();
+          if (state.autoFeed && dzSign !== 0) state.autoFeed = false;
+          const step = 0.5 * state.scale;
+          if (dzSign !== 0) state.wheelZDeg += dzSign * 14;
+          if (dxSign !== 0) state.wheelXDeg += dxSign * 14;
+          moveTool(dzSign * step, dxSign * step);
+        };
+
+        const startHold = (e) => {
+          e.preventDefault();
+          activeJog = btnId;
+          stepOnce();
+          clearInterval(jogInterval);
+          jogInterval = setInterval(stepOnce, 75);
+        };
+
+        const stopHold = () => {
+          if (activeJog === btnId) {
+            activeJog = null;
+            clearInterval(jogInterval);
+          }
+        };
+
+        btn.addEventListener('pointerdown', startHold);
+        btn.addEventListener('pointerup', stopHold);
+        btn.addEventListener('pointerleave', stopHold);
+        btn.addEventListener('pointercancel', stopHold);
+      }
+
+      bindJogButton('jog-z-minus', -1, 0);
+      bindJogButton('jog-z-plus', 1, 0);
+      bindJogButton('jog-x-minus', 0, -1);
+      bindJogButton('jog-x-plus', 0, 1);
+
+      // ============================================================
+      // 11. CANVAS POINTER FOR CALIPER MEASUREMENT
+      // ============================================================
+      let measuringDrag = false;
+      canvas.addEventListener('pointerdown', (e) => {
+        if (!state.measureMode) return;
+        measuringDrag = true;
+        canvas.setPointerCapture(e.pointerId);
+        const rect = canvas.getBoundingClientRect();
+        state.measureSlice = pxToSlice(e.clientX - rect.left);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!state.measureMode || !measuringDrag) return;
+        const rect = canvas.getBoundingClientRect();
+        state.measureSlice = pxToSlice(e.clientX - rect.left);
+      });
+      canvas.addEventListener('pointerup', () => { measuringDrag = false; });
+      canvas.addEventListener('pointercancel', () => { measuringDrag = false; });
+
+      // ============================================================
+      // 12. CONTROL BUTTON LISTENERS
+      // ============================================================
+      elBtnSpindle.addEventListener('click', () => {
+        audio.init();
+        if (state.measureMode) {
+          state.measureMode = false;
+        }
+        state.spindleOn = !state.spindleOn;
+        if (!state.spindleOn) state.autoFeed = false;
+        updateUI();
+        checkTutorialProgress();
+      });
+
+      elBtnAutofeed.addEventListener('click', () => {
+        audio.init();
+        if (!state.spindleOn) {
+          showToast('請先啟動主軸再開啟自動進給', 'amber');
+          return;
+        }
+        if (state.measureMode) state.measureMode = false;
+        state.autoFeed = !state.autoFeed;
+        updateUI();
+      });
+
+      elBtnCoolant.addEventListener('click', () => {
+        audio.init();
+        state.coolantOn = !state.coolantOn;
+        updateUI();
+        checkTutorialProgress();
+      });
+
+      elBtnMeasure.addEventListener('click', () => {
+        audio.init();
+        state.measureMode = !state.measureMode;
+        if (state.measureMode) {
+          state.spindleOn = false;
+          state.autoFeed = false;
+          showToast('主軸已安全停機，請點選工件量測直徑', 'emerald');
+        }
+        updateUI();
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        audio.init();
+        initWorkpiece();
+        showToast('已更換全新毛胚', 'emerald');
+      });
+
+      document.getElementById('btn-home-tool').addEventListener('click', () => {
+        audio.init();
+        homeTool();
+        showToast('刀架已回到安全退刀點', 'emerald');
+      });
+
+      document.getElementById('btn-rpm-down').addEventListener('click', () => {
+        audio.init();
+        if (state.rpmIndex > 0) {
+          state.rpmIndex--;
+          updateUI();
+        }
+      });
+
+      document.getElementById('btn-rpm-up').addEventListener('click', () => {
+        audio.init();
+        if (state.rpmIndex < RPM_STEPS.length - 1) {
+          state.rpmIndex++;
+          updateUI();
+        }
+      });
+
+      elBtnZeroX.addEventListener('click', () => {
+        state.relativeXMode = !state.relativeXMode;
+        if (state.relativeXMode) {
+          state.zeroOffsetX = state.toolXDiam;
+          showToast('X 軸已切換相對座標 (INC)', 'emerald');
+        } else {
+          state.zeroOffsetX = 0;
+          showToast('X 軸已恢復絕對直徑 (ABS)', 'emerald');
+        }
+        updateUI();
+      });
+
+      elBtnZeroZ.addEventListener('click', () => {
+        state.zeroOffsetZ = state.toolZ;
+        showToast('Z 軸目前位置已歸零', 'emerald');
+        updateUI();
+      });
+
+      // Tool buttons
+      document.querySelectorAll('.tool-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          audio.init();
+          state.tool = btn.dataset.tool;
+          document.querySelectorAll('.tool-btn').forEach(b => {
+            const active = b.dataset.tool === state.tool;
+            b.className = active
+              ? 'tool-btn flex-1 py-1.5 px-1.5 rounded-md text-[11px] font-semibold border transition-colors bg-amber-500/20 border-amber-500 text-amber-300'
+              : 'tool-btn flex-1 py-1.5 px-1.5 rounded-md text-[11px] font-semibold border transition-colors bg-slate-800/90 border-slate-700 text-slate-400';
+          });
+          showToast(`已更換：${TOOLS[state.tool].name}`, 'emerald');
+          if (state.tutorialActive && state.tutorialStep === 6 && state.tool === 'chamfer') {
+            clearTutorialHighlights();
+            document.getElementById('wheel-x').classList.add('guide-highlight');
+            document.getElementById('wheel-z').classList.add('guide-highlight');
+            showToast('移到最右端角（Z≈0）輕碰一下即可倒角！', 'emerald');
+          }
+        });
+      });
+
+      // Feed scale buttons
+      document.querySelectorAll('.scale-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.scale = parseFloat(btn.dataset.scale);
+          document.querySelectorAll('.scale-btn').forEach(b => {
+            const active = parseFloat(b.dataset.scale) === state.scale;
+            b.className = active
+              ? 'scale-btn px-2 py-1 rounded text-[11px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+              : 'scale-btn px-2 py-1 rounded text-[11px] font-semibold text-slate-400 border border-transparent';
+          });
+          updateUI();
+          if (state.tutorialActive && state.tutorialStep === 5 && state.scale <= 0.05) {
+            // Once user clicks 精車, shift highlight to the handwheels so they finish the cut
+            clearTutorialHighlights();
+            document.getElementById('wheel-x').classList.add('guide-highlight');
+            document.getElementById('wheel-z').classList.add('guide-highlight');
+            showToast('已切到精車！慢轉手輪修到貼近青色虛線（Ø34.00）', 'emerald');
+          }
+        });
+      });
+
+      // Phone haptic vibration toggle
+      document.getElementById('btn-haptic').addEventListener('click', () => {
+        state.hapticEnabled = !state.hapticEnabled;
+        const btn = document.getElementById('btn-haptic');
+        document.getElementById('icon-haptic-on').classList.toggle('hidden', !state.hapticEnabled);
+        document.getElementById('icon-haptic-off').classList.toggle('hidden', state.hapticEnabled);
+        btn.className = state.hapticEnabled
+          ? 'machined-btn p-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300'
+          : 'machined-btn p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300';
+        if (state.hapticEnabled) {
+          triggerHaptic(25);
+          showToast('手機震動回饋：開啟', 'emerald');
+        } else {
+          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            try { navigator.vibrate(0); } catch (_) {}
+          }
+          showToast('手機震動回饋：關閉', 'amber');
+        }
+      });
+
+      // Sound toggle
+      document.getElementById('btn-sound').addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        if (state.soundEnabled) audio.init();
+        document.getElementById('icon-sound-on').classList.toggle('hidden', !state.soundEnabled);
+        document.getElementById('icon-sound-off').classList.toggle('hidden', state.soundEnabled);
+        audio.update();
+      });
+
+      // Dedicated loupe panel toggle
+      elBtnToggleLoupe.addEventListener('click', () => {
+        state.showLoupe = !state.showLoupe;
+        updateUI();
+        resizeCanvas();
+      });
+
+      // Ghost overlay toggle
+      elBtnToggleGhost.addEventListener('click', () => {
+        state.showGhost = !state.showGhost;
+        updateUI();
+      });
+
+      // ============================================================
+      // 13. MODALS: BLUEPRINTS, SETTINGS, INSPECTION, HELP
+      // ============================================================
+      function openModal(id) {
+        document.getElementById(id).classList.remove('hidden');
+      }
+      function closeModal(id) {
+        document.getElementById(id).classList.add('hidden');
+      }
+
+      document.querySelectorAll('[data-close]').forEach(btn => {
+        btn.addEventListener('click', () => closeModal(btn.dataset.close));
+      });
+
+      // Blueprint modal
+      function renderBlueprintModal() {
+        const container = document.getElementById('blueprint-list');
+        container.innerHTML = '';
+        BLUEPRINTS.forEach(bp => {
+          const active = bp.id === state.blueprintId;
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = `w-full text-left p-3 rounded-xl border transition-colors ${
+            active
+              ? 'bg-cyan-500/15 border-cyan-400 text-slate-100'
+              : 'bg-slate-900/80 hover:bg-slate-800 border-slate-700/80 text-slate-200'
+          }`;
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="font-bold text-sm">${bp.title}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold ${active ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-cyan-300'}">${bp.badge}</span>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">${bp.desc}</p>
+          `;
+          card.addEventListener('click', () => {
+            closeModal('modal-blueprint');
+            if (bp.id === 'tutorial_shaft') {
+              startGuidedTutorial();
+            } else {
+              state.tutorialActive = false;
+              syncTutorialUI();
+              state.blueprintId = bp.id;
+              state.stockDiam = bp.stockDiam;
+              state.showGhost = true;
+              initWorkpiece();
+              showToast(`已載入：${bp.title}`, 'emerald');
+            }
+          });
+          container.appendChild(card);
+        });
+      }
+
+      document.getElementById('btn-blueprint').addEventListener('click', () => {
+        renderBlueprintModal();
+        openModal('modal-blueprint');
+      });
+
+      // Settings modal
+      function syncSettingsButtons() {
+        document.querySelectorAll('.mat-opt').forEach(b => {
+          const active = b.dataset.mat === state.pendingMat;
+          b.className = active
+            ? 'mat-opt py-2 px-2 rounded-lg border text-xs font-bold bg-amber-500/20 border-amber-400 text-amber-300'
+            : 'mat-opt py-2 px-2 rounded-lg border text-xs font-semibold bg-slate-900 border-slate-700 text-slate-400';
+        });
+        document.querySelectorAll('.diam-opt').forEach(b => {
+          const active = Number(b.dataset.diam) === state.pendingDiam;
+          b.className = active
+            ? 'diam-opt py-2 rounded-lg border text-xs font-mono-dro font-bold bg-cyan-500/20 border-cyan-400 text-cyan-300'
+            : 'diam-opt py-2 rounded-lg border text-xs font-mono-dro font-bold bg-slate-900 border-slate-700 text-slate-400';
+        });
+      }
+
+      document.getElementById('btn-settings').addEventListener('click', () => {
+        state.pendingMat = state.material;
+        state.pendingDiam = state.stockDiam;
+        syncSettingsButtons();
+        openModal('modal-settings');
+      });
+
+      document.querySelectorAll('.mat-opt').forEach(b => {
+        b.addEventListener('click', () => {
+          state.pendingMat = b.dataset.mat;
+          syncSettingsButtons();
+        });
+      });
+
+      document.querySelectorAll('.diam-opt').forEach(b => {
+        b.addEventListener('click', () => {
+          state.pendingDiam = Number(b.dataset.diam);
+          syncSettingsButtons();
+        });
+      });
+
+      document.getElementById('btn-apply-settings').addEventListener('click', () => {
+        state.material = state.pendingMat;
+        state.stockDiam = state.pendingDiam;
+        initWorkpiece();
+        closeModal('modal-settings');
+        showToast(`已套用 ${MATERIALS[state.material].name} Ø${state.stockDiam}mm`, 'emerald');
+      });
+
+      // Bearing assembly visual fit simulation inside inspection modal
+      function runBearingFitAnimation(canvasEl, diffMm, tolMm) {
+        if (state.fitAnimId) cancelAnimationFrame(state.fitAnimId);
+        const fctx = canvasEl.getContext('2d');
+        const W = canvasEl.width;
+        const H = canvasEl.height;
+        const cy = H / 2;
+
+        // Status: 'perfect', 'oversize' (blocked), 'overcut' (loose wobble/scrap)
+        const mode = Math.abs(diffMm) <= tolMm ? 'perfect' : (diffMm > tolMm ? 'oversize' : 'overcut');
+        const startTime = performance.now();
+        let hitSoundPlayed = false;
+
+        function frame(now) {
+          const t = (now - startTime) / 1000;
+          fctx.clearRect(0, 0, W, H);
+          fctx.fillStyle = '#090d14';
+          fctx.fillRect(0, 0, W, H);
+
+          const bearingX = W * 0.56;
+          const bearingW = 54;
+          const boreHalf = 22;
+          const outerHalf = 42;
+
+          // Compute shaft position and radial visual difference
+          let shaftRightX = 40;
+          let shaftYOffset = 0;
+          let bearingSpin = 0;
+
+          if (mode === 'perfect') {
+            const p = Math.min(1, t / 0.9);
+            const ease = 1 - Math.pow(1 - p, 3);
+            shaftRightX = 50 + ease * (bearingX + bearingW + 18 - 50);
+            if (p >= 1) bearingSpin = (t - 0.9) * 8;
+          } else if (mode === 'oversize') {
+            const p = Math.min(1, t / 0.55);
+            if (p < 1) {
+              shaftRightX = 50 + p * (bearingX - 50);
+            } else {
+              if (!hitSoundPlayed) {
+                hitSoundPlayed = true;
+                audio.beep(210, 0.14);
+                triggerHaptic([50, 30, 50]);
+              }
+              const bounce = Math.exp(-(t - 0.55) * 6) * Math.sin((t - 0.55) * 32) * 8;
+              shaftRightX = bearingX - 2 - Math.abs(bounce);
+            }
+          } else {
+            // Overcut: slips in loosely and rattles up & down
+            const p = Math.min(1, t / 0.7);
+            shaftRightX = 50 + p * (bearingX + bearingW + 18 - 50);
+            if (p >= 0.65) {
+              shaftYOffset = Math.sin(t * 28) * 4.5;
+            }
+          }
+
+          const shaftHalf = mode === 'oversize' ? boreHalf + 5 : mode === 'overcut' ? boreHalf - 6 : boreHalf - 0.8;
+
+          // Draw Bearing Outer & Inner Race (Cross-section top & bottom)
+          fctx.fillStyle = '#475569';
+          fctx.strokeStyle = '#94a3b8';
+          fctx.lineWidth = 1.5;
+          // Top half of bearing
+          fctx.fillRect(bearingX, cy - outerHalf, bearingW, outerHalf - boreHalf);
+          fctx.strokeRect(bearingX, cy - outerHalf, bearingW, outerHalf - boreHalf);
+          // Bottom half of bearing
+          fctx.fillRect(bearingX, cy + boreHalf, bearingW, outerHalf - boreHalf);
+          fctx.strokeRect(bearingX, cy + boreHalf, bearingW, outerHalf - boreHalf);
+
+          // Bearing steel balls
+          const ballR = 7;
+          [cy - (outerHalf + boreHalf) / 2, cy + (outerHalf + boreHalf) / 2].forEach((by, idx) => {
+            fctx.fillStyle = '#cbd5e1';
+            fctx.beginPath();
+            fctx.arc(bearingX + bearingW / 2, by, ballR, 0, Math.PI * 2);
+            fctx.fill();
+            // Rotation glint when running smoothly
+            const ang = bearingSpin * (idx === 0 ? 1 : -1);
+            fctx.fillStyle = '#0f172a';
+            fctx.beginPath();
+            fctx.arc(bearingX + bearingW / 2 + Math.cos(ang) * 3, by + Math.sin(ang) * 3, 2, 0, Math.PI * 2);
+            fctx.fill();
+          });
+
+          // Draw Machined Shaft sliding from left
+          const shaftLen = 135;
+          const shaftLeftX = shaftRightX - shaftLen;
+          const sGrad = fctx.createLinearGradient(0, cy + shaftYOffset - shaftHalf, 0, cy + shaftYOffset + shaftHalf);
+          sGrad.addColorStop(0, '#334155');
+          sGrad.addColorStop(0.3, '#f1f5f9');
+          sGrad.addColorStop(0.65, '#94a3b8');
+          sGrad.addColorStop(1, '#1e293b');
+          fctx.fillStyle = sGrad;
+          fctx.fillRect(shaftLeftX, cy + shaftYOffset - shaftHalf, shaftLen, shaftHalf * 2);
+          fctx.strokeStyle = mode === 'perfect' ? '#34d399' : mode === 'oversize' ? '#fbbf24' : '#fb7185';
+          fctx.lineWidth = 1.5;
+          fctx.strokeRect(shaftLeftX, cy + shaftYOffset - shaftHalf, shaftLen, shaftHalf * 2);
+
+          // Highlight clearance gap or collision impact
+          if (mode === 'oversize' && t >= 0.55) {
+            fctx.fillStyle = '#fbbf24';
+            fctx.font = 'bold 11px sans-serif';
+            fctx.fillText('卡死！塞不進去', bearingX - 78, cy - outerHalf + 12);
+          } else if (mode === 'overcut' && t >= 0.7) {
+            fctx.fillStyle = '#fb7185';
+            fctx.font = 'bold 11px sans-serif';
+            fctx.fillText('間隙過大晃動！', bearingX - 10, cy - outerHalf - 6);
+          } else if (mode === 'perfect' && t >= 0.9) {
+            fctx.fillStyle = '#34d399';
+            fctx.font = 'bold 11px sans-serif';
+            fctx.fillText('精準滑配運轉 ✓', bearingX - 10, cy - outerHalf - 6);
+          }
+
+          if (!document.getElementById('modal-inspect').classList.contains('hidden')) {
+            state.fitAnimId = requestAnimationFrame(frame);
+          }
+        }
+        state.fitAnimId = requestAnimationFrame(frame);
+      }
+
+      // Inspection modal
+      elBtnInspect.addEventListener('click', () => {
+        const bp = getActiveBlueprint();
+        if (!bp.targetFn) return;
+        state.spindleOn = false;
+        state.autoFeed = false;
+        const isTutorialReport = bp.id === 'tutorial_shaft';
+        if (state.tutorialActive && state.tutorialStep === 7) {
+          state.tutorialActive = false;
+          syncTutorialUI();
+        }
+        updateUI();
+
+        const tol = bp.tolerance;
+        let passCount = 0;
+        let anyOvercut = false;
+        let rowsHtml = '';
+        let primaryDiff = 0;
+
+        bp.checkZones.forEach((zone, zIdx) => {
+          let sumDiam = 0;
+          let count = 0;
+          let worstSignedErr = 0;
+          for (let i = 0; i < SLICES; i++) {
+            const dist = WORKPIECE_LENGTH - (i + 0.5) * SLICE_MM;
+            if (dist >= zone.from && dist <= zone.to) {
+              const actualD = state.radii[i] * 2;
+              const targetD = bp.targetFn(dist);
+              const signedErr = actualD - targetD;
+              sumDiam += actualD;
+              count++;
+              if (Math.abs(signedErr) > Math.abs(worstSignedErr)) {
+                worstSignedErr = signedErr;
+              }
+            }
+          }
+          const avgD = count > 0 ? sumDiam / count : 0;
+          const avgDiff = avgD - zone.target;
+          if (zIdx === 0) primaryDiff = avgDiff;
+
+          const absErr = Math.abs(worstSignedErr);
+          const passed = absErr <= tol;
+          const isOvercut = worstSignedErr < -tol;
+          if (passed) passCount++;
+          if (isOvercut) anyOvercut = true;
+
+          const badgeText = passed ? '合格' : isOvercut ? '過切報廢' : '偏大可補救';
+          const badgeClass = passed
+            ? 'bg-emerald-500/20 text-emerald-300'
+            : isOvercut
+              ? 'bg-rose-500/25 text-rose-300'
+              : 'bg-amber-500/20 text-amber-300';
+          const borderClass = passed ? 'border-emerald-500/40' : isOvercut ? 'border-rose-500/50' : 'border-amber-500/40';
+          const sign = worstSignedErr >= 0 ? '+' : '−';
+
+          rowsHtml += `
+            <div class="p-2.5 rounded-xl bg-slate-900/90 border ${borderClass} space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <div class="text-xs font-bold text-slate-200">${zone.label}</div>
+                <span class="px-2 py-0.5 rounded text-[11px] font-bold ${badgeClass}">${badgeText}</span>
+              </div>
+              <div class="flex items-center justify-between text-[11px] font-mono-dro text-slate-400">
+                <span>目標 Ø${zone.target.toFixed(2)} · 實測 Ø${avgD.toFixed(2)} mm</span>
+                <span>誤差 ${sign}${absErr.toFixed(2)} mm</span>
+              </div>
+              <div class="text-[11px] text-slate-300">
+                生活尺度：${formatHumanScale(absErr)}${isOvercut ? '（車過頭無法補回！）' : !passed ? '（可退回切「精車」再修細）' : ''}
+              </div>
+            </div>
+          `;
+        });
+
+        const score = Math.round((passCount / Math.max(1, bp.checkZones.length)) * 100);
+        const allPass = passCount === bp.checkZones.length;
+
+        const fitVerdict = Math.abs(primaryDiff) <= tol
+          ? '軸身與軸承內圈完美滑配、運轉順暢！這就是機械加工追求的頭髮絲級精度。'
+          : primaryDiff > tol
+            ? `前端外徑偏大 +${primaryDiff.toFixed(2)} mm（${formatHumanScale(primaryDiff)}），軸承塞不進去——不過還沒報廢，回去開「精車」再修一點就能救回！`
+            : `前端過切 −${Math.abs(primaryDiff).toFixed(2)} mm（${formatHumanScale(Math.abs(primaryDiff))}），裝進軸承會晃動報廢！減法加工無法 Ctrl+Z，這正是車床實習最緊張的地方。`;
+
+        document.getElementById('inspect-body').innerHTML = `
+          <div class="p-3 rounded-xl ${allPass ? 'bg-emerald-500/15 border border-emerald-500/40' : anyOvercut ? 'bg-rose-500/15 border border-rose-500/40' : 'bg-amber-500/10 border border-amber-500/35'} text-center">
+            <div class="text-xs font-semibold text-slate-300">${bp.title}（公差 ±${tol.toFixed(2)} mm）</div>
+            <div class="text-3xl font-extrabold font-mono-dro mt-1 ${allPass ? 'text-emerald-400' : anyOvercut ? 'text-rose-400' : 'text-amber-400'}">${score} 分</div>
+          </div>
+
+          <div class="rounded-xl bg-[#090d14] border border-slate-700/80 p-2.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-cyan-300">軸承裝配實測（前端軸段）</span>
+              <button id="btn-replay-fit" type="button" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300">重播裝配</button>
+            </div>
+            <canvas id="fit-canvas" width="360" height="108" class="w-full h-[108px] rounded-lg border border-slate-800"></canvas>
+            <p class="text-[11px] text-slate-300 leading-relaxed">${fitVerdict}</p>
+          </div>
+
+          <div class="space-y-2">${rowsHtml}</div>
+          ${isTutorialReport ? `
+          <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/40 text-xs text-emerald-200 leading-relaxed">
+            <strong class="text-emerald-300">新手導覽完成！</strong>點擊下方「進入自由模式 →」即可解鎖完整專業介面（換刀、RPM 段速、切削液、表面粗糙度 Ra 與 S45C 中碳鋼阻力體驗）。
+          </div>` : ''}
+        `;
+        const enterFreeBtn = document.getElementById('btn-enter-free-mode');
+        enterFreeBtn.classList.toggle('hidden', !isTutorialReport);
+        if (isTutorialReport) {
+          enterFreeBtn.classList.add('guide-highlight');
+        } else {
+          enterFreeBtn.classList.remove('guide-highlight');
+        }
+        openModal('modal-inspect');
+
+        const fitCanvas = document.getElementById('fit-canvas');
+        runBearingFitAnimation(fitCanvas, primaryDiff, tol);
+        document.getElementById('btn-replay-fit').addEventListener('click', () => {
+          runBearingFitAnimation(fitCanvas, primaryDiff, tol);
+        });
+      });
+
+      document.getElementById('btn-start-tutorial').addEventListener('click', () => {
+        audio.init();
+        startGuidedTutorial();
+      });
+
+      document.getElementById('btn-exit-tutorial').addEventListener('click', () => {
+        if (state.blueprintId === 'tutorial_shaft') {
+          switchToFreeMode();
+        } else {
+          state.tutorialActive = false;
+          syncTutorialUI();
+        }
+      });
+
+      document.getElementById('btn-next-tutorial').addEventListener('click', () => {
+        audio.init();
+        const totalSteps = TUTORIAL_STEPS.length - 1;
+        if (state.tutorialActive && state.tutorialStep < totalSteps) {
+          advanceTutorialStep(state.tutorialStep + 1);
+        }
+      });
+
+      document.getElementById('btn-enter-free-mode').addEventListener('click', () => {
+        audio.init();
+        switchToFreeMode();
+      });
+
+      document.getElementById('btn-help').addEventListener('click', () => openModal('modal-help'));
+
+      // ============================================================
+      // 14. KEYBOARD SHORTCUTS (Desktop Bonus)
+      // ============================================================
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        const step = 0.5 * state.scale;
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+          e.preventDefault(); state.wheelZDeg -= 14; moveTool(-step, 0);
+        } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+          e.preventDefault(); state.wheelZDeg += 14; moveTool(step, 0);
+        } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+          e.preventDefault(); state.wheelXDeg -= 14; moveTool(0, -step);
+        } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+          e.preventDefault(); state.wheelXDeg += 14; moveTool(0, step);
+        } else if (e.key === ' ') {
+          e.preventDefault();
+          elBtnSpindle.click();
+        }
+      });
+
+      // ============================================================
+      // 15. BOOTSTRAP
+      // ============================================================
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('load', () => {
+        buildHandwheelDials();
+        resizeCanvas();
+        startGuidedTutorial();
+        if (animId) cancelAnimationFrame(animId);
+        lastTime = performance.now();
+        animId = requestAnimationFrame(tick);
+      });
+    })();
+  </script>
+</body>
+</html>
