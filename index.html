@@ -899,7 +899,7 @@
         },
         {
           title: '步驟 3：左手輪 X 軸粗車進刀',
-          desc: '逆時針轉左手輪（或按 ▲ X− 進刀），觀察刻度盤先切到約 Ø35.5 mm（保留精車餘量，別一次車到底！）。',
+          desc: '順時針轉左手輪（或按 ▲ X− 進刀），觀察刻度盤先切到約 Ø35.5 mm（保留精車餘量，別一次車到底！）。',
           highlightIds: ['wheel-x', 'jog-x-minus']
         },
         {
@@ -2418,8 +2418,8 @@
             moveTool(mm, 0);
           } else {
             state.wheelXDeg += degDelta;
-            // Counter-clockwise moves X inward (diameter decreases), clockwise retracts
-            const mmDiam = (delta / (Math.PI * 2)) * 8 * state.scale;
+            // Clockwise moves X inward (diameter decreases), counter-clockwise retracts
+            const mmDiam = -(delta / (Math.PI * 2)) * 8 * state.scale;
             moveTool(0, mmDiam);
           }
         });
@@ -2448,7 +2448,7 @@
           if (state.autoFeed && dzSign !== 0) state.autoFeed = false;
           const step = 0.5 * state.scale;
           if (dzSign !== 0) state.wheelZDeg += dzSign * 14;
-          if (dxSign !== 0) state.wheelXDeg += dxSign * 14;
+          if (dxSign !== 0) state.wheelXDeg -= dxSign * 14;
           moveTool(dzSign * step, dxSign * step);
         };
 
@@ -3050,9 +3050,9 @@
         } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
           e.preventDefault(); state.wheelZDeg += 14; moveTool(step, 0);
         } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
-          e.preventDefault(); state.wheelXDeg -= 14; moveTool(0, -step);
+          e.preventDefault(); state.wheelXDeg += 14; moveTool(0, -step);
         } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
-          e.preventDefault(); state.wheelXDeg += 14; moveTool(0, step);
+          e.preventDefault(); state.wheelXDeg -= 14; moveTool(0, step);
         } else if (e.key === ' ') {
           e.preventDefault();
           elBtnSpindle.click();
